@@ -6,12 +6,15 @@ import {
   type FloorDto,
   type RoomDetailDto,
   type RoomDto,
+  type RoomInput,
   type RoomListQuery,
   type RoomMediaDto,
+  type RoomPatchInput,
 } from "@class/shared/space";
 import type { Db } from "../../db/client.ts";
 import { floors, roomMedia, rooms } from "../../db/schema/index.ts";
-import { notFound } from "../../core/errors.ts";
+import { isUniqueViolation } from "../../core/db-errors.ts";
+import { AppError, notFound, validationError } from "../../core/errors.ts";
 import { mediaUrl } from "../../core/media.ts";
 import { mainBuildingFirst } from "../../core/ordering.ts";
 
@@ -151,4 +154,60 @@ export async function getRoomDetail(db: Db, id: string): Promise<RoomDetailDto> 
   const room = await getActiveRoom(db, id);
   const media = (await mediaByRoom(db, [room.id])).get(room.id) ?? [];
   return { ...toRoomDto(room, media), media: media.map(toMediaDto) };
+}
+
+async function assertFloorExists(db: Db, floorId: string | null | undefined) {
+  if (!floorId) return;
+  const [f] = await db.select({ id: floors.id }).from(floors).where(eq(floors.id, floorId));
+  if (!f) throw validationError("找不到這個樓層", { floorId: "找不到這個樓層" });
+}
+
+/** 代碼的唯一約束（停用的教室仍占用代碼）轉成 409 DUPLICATE，details 帶欄位方便前端標在欄位上 */
+async function withDuplicateCode<T>(code: string | undefined, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (isUniqueViolation(err)) {
+      const message = `代碼 ${code ?? ""} 已經有教室使用（包含已停用的教室）`;
+      throw new AppError(409, "DUPLICATE", message, { code: message });
+    }
+    throw err;
+  }
+}
+
+export async function createRoom(db: Db, input: RoomInput): Promise<RoomDto> {
+  await assertFloorExists(db, input.floorId);
+  const row = await withDuplicateCode(input.code, async () => {
+    const [r] = await db.insert(rooms).values(input).returning();
+    return r;
+  });
+  if (!row) throw new Error("insert room returned nothing");
+  return toRoomDto(row, []);
+}
+
+export async function updateRoom(db: Db, id: string, patch: RoomPatchInput): Promise<RoomDto> {
+  const current = await getActiveRoom(db, id);
+  await assertFloorExists(db, patch.floorId);
+  const movedFloor = patch.floorId !== undefined && patch.floorId !== current.floorId;
+  const row = await withDuplicateCode(patch.code, async () => {
+    const [r] = await db
+      .update(rooms)
+      .set({
+        ...patch,
+        // 換樓層時清掉在舊平面圖上的位置
+        ...(movedFloor ? { planX: null, planY: null, planW: null, planH: null } : {}),
+      })
+      .where(eq(rooms.id, id))
+      .returning();
+    return r;
+  });
+  if (!row) throw notFound("教室");
+  const media = (await mediaByRoom(db, [row.id])).get(row.id) ?? [];
+  return toRoomDto(row, media);
+}
+
+/** 軟刪除：預約與課程紀錄仍然關聯得到 */
+export async function deactivateRoom(db: Db, id: string): Promise<void> {
+  await getActiveRoom(db, id);
+  await db.update(rooms).set({ isActive: false }).where(eq(rooms.id, id));
 }

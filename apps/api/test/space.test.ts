@@ -10,9 +10,10 @@ import {
   type RoomDetailDto,
   type RoomDto,
 } from "@class/shared/space";
-import { roomMedia } from "../src/db/schema/index.ts";
-import { insertFloor, insertRoom } from "./fixtures.ts";
-import { createTestContext, type TestContext } from "./helpers.ts";
+import { eq } from "drizzle-orm";
+import { bookings, roomMedia, rooms } from "../src/db/schema/index.ts";
+import { insertBooking, insertFloor, insertRoom } from "./fixtures.ts";
+import { createTestContext, type TestContext, type TestUser } from "./helpers.ts";
 
 let t: TestContext;
 beforeAll(async () => {
@@ -56,11 +57,11 @@ describe("S1 教室清單", () => {
   it("未登入也能取得教室清單，不包含停用的教室", async () => {
     const active = await insertRoom(t.db, { code: "S1-ACT" });
     const inactive = await insertRoom(t.db, { code: "S1-OFF", isActive: false });
-    const rooms = await getRooms();
-    const ids = rooms.map((r) => r.id);
+    const list = await getRooms();
+    const ids = list.map((r) => r.id);
     expect(ids).toContain(active.id);
     expect(ids).not.toContain(inactive.id);
-    expect(rooms.find((r) => r.id === active.id)).toMatchObject({
+    expect(list.find((r) => r.id === active.id)).toMatchObject({
       code: "S1-ACT",
       type: "classroom",
       capacity: 40,
@@ -135,8 +136,8 @@ describe("S1 教室清單", () => {
         media(splatOnly.id, "splat", "rooms/c/model.spz", 0),
         media(meshOnly.id, "mesh", "rooms/d/model.glb", 0),
       ]);
-    const rooms = await getRooms();
-    const get = (id: string) => rooms.find((r) => r.id === id);
+    const list = await getRooms();
+    const get = (id: string) => list.find((r) => r.id === id);
     expect(get(withPhoto.id)).toMatchObject({
       coverUrl: "/media/rooms/a/first.jpg",
       hasPanorama: true,
@@ -218,13 +219,183 @@ describe("S2 教室詳細", () => {
   });
 });
 
+const roomInput = (o: Record<string, unknown> = {}) => ({
+  code: `S3-${Math.random().toString(36).slice(2, 8)}`,
+  name: "新教室",
+  floorId: null,
+  type: "classroom",
+  capacity: 30,
+  ...o,
+});
+
 describe("S3 管理員教室增刪改", () => {
-  it.todo("管理員可以新增教室，回 201");
-  it.todo("代碼重複回 409 DUPLICATE");
-  it.todo("欄位驗證失敗回 400 VALIDATION 並附欄位錯誤");
-  it.todo("管理員可以修改部分欄位");
-  it.todo("刪除是軟刪除，之後清單看不到但預約紀錄仍可關聯");
-  it.todo("非管理員新增、修改、刪除都回 403；未登入回 401");
+  it("管理員可以新增教室，回 201", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const floor = await insertFloor(t.db, { level: 22 });
+    const res = await t.request("/api/space/rooms", {
+      as: admin,
+      json: roomInput({ code: "  S3-NEW  ", floorId: floor.id, equipment: ["投影機"] }),
+    });
+    expect(res.status).toBe(201);
+    const { room } = (await res.json()) as { room: RoomDto };
+    expect(room).toMatchObject({
+      code: "S3-NEW",
+      name: "新教室",
+      floorId: floor.id,
+      capacity: 30,
+      equipment: ["投影機"],
+      description: "",
+      isBookable: true,
+      mediaCount: 0,
+    });
+    const detail = await t.request(`/api/space/rooms/${room.id}`);
+    expect(detail.status).toBe(200);
+  });
+
+  it("代碼重複回 409 DUPLICATE", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const existing = await insertRoom(t.db, { code: "S3-DUP" });
+    const create = await t.request("/api/space/rooms", {
+      as: admin,
+      json: roomInput({ code: "S3-DUP" }),
+    });
+    expect(create.status).toBe(409);
+    expect(await create.json()).toMatchObject({ error: { code: "DUPLICATE" } });
+
+    const other = await insertRoom(t.db);
+    const patch = await t.request(`/api/space/rooms/${other.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { code: existing.code },
+    });
+    expect(patch.status).toBe(409);
+    expect(await patch.json()).toMatchObject({ error: { code: "DUPLICATE" } });
+  });
+
+  it("欄位驗證失敗回 400 VALIDATION 並附欄位錯誤", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const res = await t.request("/api/space/rooms", {
+      as: admin,
+      json: roomInput({ code: "", capacity: -1, type: "nope" }),
+    });
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as {
+      error: { code: string; details: Record<string, string> };
+    };
+    expect(body.error.code).toBe("VALIDATION");
+    expect(Object.keys(body.error.details)).toEqual(
+      expect.arrayContaining(["code", "capacity", "type"]),
+    );
+
+    // 不存在的樓層
+    const noFloor = await t.request("/api/space/rooms", {
+      as: admin,
+      json: roomInput({ floorId: "00000000-0000-4000-8000-000000000000" }),
+    });
+    expect(noFloor.status).toBe(400);
+    expect(await noFloor.json()).toMatchObject({
+      error: { code: "VALIDATION", details: { floorId: expect.any(String) } },
+    });
+  });
+
+  it("管理員可以修改部分欄位", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const floorA = await insertFloor(t.db, { level: 23 });
+    const floorB = await insertFloor(t.db, { level: 24 });
+    const room = await insertRoom(t.db, {
+      floorId: floorA.id,
+      equipment: ["白板"],
+      description: "原本的說明",
+      isBookable: false,
+      planX: 1,
+      planY: 2,
+      planW: 3,
+      planH: 4,
+    });
+
+    const res = await t.request(`/api/space/rooms/${room.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { name: "改過的名稱", capacity: 80 },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { room: RoomDto }).room).toMatchObject({
+      name: "改過的名稱",
+      capacity: 80,
+      code: room.code,
+      equipment: ["白板"],
+      description: "原本的說明",
+      isBookable: false,
+      placement: { x: 1, y: 2, w: 3, h: 4 },
+    });
+
+    // 換樓層會清掉舊平面圖上的位置
+    const moved = await t.request(`/api/space/rooms/${room.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { floorId: floorB.id },
+    });
+    expect(((await moved.json()) as { room: RoomDto }).room).toMatchObject({
+      floorId: floorB.id,
+      placement: null,
+    });
+
+    const missing = await t.request("/api/space/rooms/00000000-0000-4000-8000-000000000000", {
+      method: "PATCH",
+      as: admin,
+      json: { name: "x" },
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it("刪除是軟刪除，之後清單看不到但預約紀錄仍可關聯", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const user = await t.createUser();
+    const room = await insertRoom(t.db);
+    const booking = await insertBooking(t.db, {
+      userId: user.id,
+      roomId: room.id,
+      date: "2026-12-01",
+      start: "10:00",
+      end: "12:00",
+    });
+
+    const res = await t.request(`/api/space/rooms/${room.id}`, { method: "DELETE", as: admin });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+
+    expect((await getRooms()).map((r) => r.id)).not.toContain(room.id);
+    expect((await t.request(`/api/space/rooms/${room.id}`)).status).toBe(404);
+    const [row] = await t.db.select().from(rooms).where(eq(rooms.id, room.id));
+    expect(row?.isActive).toBe(false);
+    const [b] = await t.db.select().from(bookings).where(eq(bookings.id, booking.id));
+    expect(b?.roomId).toBe(room.id);
+
+    // 已經停用的再刪一次是 404
+    const again = await t.request(`/api/space/rooms/${room.id}`, { method: "DELETE", as: admin });
+    expect(again.status).toBe(404);
+  });
+
+  it("非管理員新增、修改、刪除都回 403；未登入回 401", async () => {
+    const room = await insertRoom(t.db);
+    const teacher = await t.createUser({ role: "teacher" });
+    const user = await t.createUser();
+    const calls = (as?: TestUser) => [
+      t.request("/api/space/rooms", { ...(as ? { as } : {}), json: roomInput() }),
+      t.request(`/api/space/rooms/${room.id}`, {
+        method: "PATCH",
+        ...(as ? { as } : {}),
+        json: { name: "x" },
+      }),
+      t.request(`/api/space/rooms/${room.id}`, { method: "DELETE", ...(as ? { as } : {}) }),
+    ];
+    for (const as of [teacher, user]) {
+      for (const call of calls(as)) expect((await call).status).toBe(403);
+    }
+    for (const call of calls()) expect((await call).status).toBe(401);
+    const [row] = await t.db.select().from(rooms).where(eq(rooms.id, room.id));
+    expect(row).toMatchObject({ name: room.name, isActive: true });
+  });
 });
 
 describe("S4 樓層與平面圖", () => {
