@@ -1,8 +1,10 @@
-/** 單一教室的媒體管理（S5）：照片、360 全景、3D 格局、3D 實景。3D 顯示設定在 S7、產生全景在 S8 補上。 */
+/** 單一教室的媒體管理（S5、S7）：照片、360 全景、3D 格局、3D 實景與顯示設定。產生全景在 S8 補上。 */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { useState, type ReactNode } from "react";
 import type { MediaKind, RoomMediaDto } from "@class/shared/space";
 import {
+  Button,
   ButtonLink,
   EmptyState,
   ErrorBlock,
@@ -13,6 +15,10 @@ import { ApiError } from "../../../../lib/api.ts";
 import { requireRole } from "../../../../lib/auth.ts";
 import { MediaSection } from "../../../../modules/space/MediaSection.tsx";
 import { roomDetailQuery } from "../../../../modules/space/queries.ts";
+import {
+  MeshConfigEditor,
+  SplatConfigEditor,
+} from "../../../../modules/space/ViewConfigEditor.tsx";
 
 export const Route = createFileRoute("/space/admin/rooms/$roomId")({
   beforeLoad: requireRole(["admin"]),
@@ -93,6 +99,11 @@ function RoomMediaPage() {
         hint="iPhone Pro LiDAR 用 Scaniverse / Polycam 的 Mesh 模式匯出的 .glb，最大 60 MB。"
         items={of("mesh")}
         renderPreview={filePreview("3D 格局")}
+        renderExtra={(m) => (
+          <Expandable label="調整 3D 顯示">
+            <MeshConfigEditor media={m} label={room.code} />
+          </Expandable>
+        )}
       />
       <MediaSection
         roomId={roomId}
@@ -101,7 +112,25 @@ function RoomMediaPage() {
         hint="Scaniverse 的 Splat 模式轉成的 .spz，最大 80 MB。上傳前先用 scripts/clean-spz.ts 清掉雜點。"
         items={of("splat")}
         renderPreview={filePreview("3D 實景")}
+        renderExtra={(m) => (
+          <Expandable label="調整 3D 顯示">
+            <SplatConfigEditor media={m} label={room.code} />
+          </Expandable>
+        )}
       />
+    </div>
+  );
+}
+
+/** 3D 預覽比較吃資源，按了才載入 */
+function Expandable({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-3">
+      <Button size="sm" variant="secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {open ? "收起" : label}
+      </Button>
+      {open && children}
     </div>
   );
 }
