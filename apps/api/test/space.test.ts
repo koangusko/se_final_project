@@ -17,8 +17,9 @@ import {
   type RoomMediaDto,
 } from "@class/shared/space";
 import { eq } from "drizzle-orm";
+import type { OccupancyDto } from "@class/shared/occupancy";
 import { bookings, roomMedia, rooms } from "../src/db/schema/index.ts";
-import { insertBooking, insertFloor, insertRoom } from "./fixtures.ts";
+import { insertBooking, insertCourse, insertFloor, insertRoom, insertSession } from "./fixtures.ts";
 import { createTestContext, type TestContext, type TestUser } from "./helpers.ts";
 
 let t: TestContext;
@@ -804,5 +805,62 @@ describe("S5 媒體上傳", () => {
 });
 
 describe("S9 與預約整合", () => {
-  it.todo("教室詳細頁需要的本週占用可以由 /api/occupancy 依 roomId 取得（已登入）");
+  it("教室詳細頁需要的本週占用可以由 /api/occupancy 依 roomId 取得（已登入）", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const viewer = await t.createUser();
+    const room = await insertRoom(t.db);
+    const other = await insertRoom(t.db);
+    const approved = await insertBooking(t.db, {
+      userId: viewer.id,
+      roomId: room.id,
+      date: "2026-11-24",
+      start: "10:00",
+      end: "12:00",
+      status: "approved",
+      purpose: "不該外洩的用途",
+    });
+    // 待審核的預約不算占用；別間教室、別週的也不算
+    await insertBooking(t.db, {
+      userId: viewer.id,
+      roomId: room.id,
+      date: "2026-11-25",
+      start: "10:00",
+      end: "12:00",
+    });
+    await insertBooking(t.db, {
+      userId: viewer.id,
+      roomId: other.id,
+      date: "2026-11-24",
+      start: "10:00",
+      end: "12:00",
+      status: "approved",
+    });
+    const course = await insertCourse(t.db, { createdBy: admin.id, name: "資料庫系統" });
+    const session = await insertSession(t.db, {
+      courseId: course.id,
+      roomId: room.id,
+      date: "2026-11-26",
+      start: "13:10",
+      end: "15:00",
+    });
+    await insertSession(t.db, {
+      courseId: course.id,
+      roomId: room.id,
+      date: "2026-12-03",
+      start: "13:10",
+      end: "15:00",
+    });
+
+    const url = `/api/occupancy?roomId=${room.id}&from=2026-11-23&to=2026-11-30`;
+    const res = await t.request(url, { as: viewer });
+    expect(res.status).toBe(200);
+    const { occupancy } = (await res.json()) as { occupancy: OccupancyDto[] };
+    const byRef = new Map(occupancy.map((o) => [o.refId, o]));
+    expect([...byRef.keys()].toSorted()).toEqual([approved.id, session.id].toSorted());
+    expect(byRef.get(approved.id)).toMatchObject({ source: "booking", label: "已預約" });
+    expect(byRef.get(session.id)).toMatchObject({ source: "course", label: "資料庫系統" });
+    expect(JSON.stringify(occupancy)).not.toContain("不該外洩的用途");
+
+    expect((await t.request(url)).status).toBe(401);
+  });
 });

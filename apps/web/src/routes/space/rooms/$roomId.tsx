@@ -1,4 +1,4 @@
-/** 教室詳細（S2、S6、S7）：基本資料、設備、說明、照片、360 全景、3D。本週占用與預約（S9）之後補上。 */
+/** 教室詳細（S2、S6、S7、S9）：基本資料、設備、說明、照片、360 全景、3D、本週占用、預約這間。 */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -15,6 +15,7 @@ import {
   Section,
 } from "../../../components/ui/index.ts";
 import { ApiError } from "../../../lib/api.ts";
+import { RoomOccupancy } from "../../../modules/space/RoomOccupancy.tsx";
 import { ThreeDSection } from "../../../modules/space/ThreeDSection.tsx";
 import { PanoramaSection } from "../../../modules/space/PanoramaSection.tsx";
 import { PhotoGallery } from "../../../modules/space/PhotoGallery.tsx";
@@ -68,7 +69,16 @@ function RoomDetailPage() {
             {!room.isBookable && <Badge>不開放預約</Badge>}
           </span>
         }
-        actions={backLink}
+        actions={
+          <>
+            {backLink}
+            {room.isBookable && (
+              <ButtonLink to="/booking/new" search={{ roomId: room.id }}>
+                預約這間
+              </ButtonLink>
+            )}
+          </>
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -115,6 +125,10 @@ function RoomDetailPage() {
               />
             </Section>
           )}
+
+          <Section title="本週借用狀況">
+            <RoomOccupancy roomId={room.id} />
+          </Section>
         </div>
 
         <div className="space-y-6">
