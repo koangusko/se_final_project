@@ -1,7 +1,8 @@
-/** 教室詳細（S2、S6）：基本資料、設備、說明、照片、360 全景。3D（S7）、本週占用與預約（S9）之後補上。 */
+/** 教室詳細（S2、S6、S7）：基本資料、設備、說明、照片、360 全景、3D。本週占用與預約（S9）之後補上。 */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { z } from "zod";
 import { ROOM_TYPE_LABELS } from "@class/shared/space";
 import {
   Badge,
@@ -14,11 +15,13 @@ import {
   Section,
 } from "../../../components/ui/index.ts";
 import { ApiError } from "../../../lib/api.ts";
+import { ThreeDSection } from "../../../modules/space/ThreeDSection.tsx";
 import { PanoramaSection } from "../../../modules/space/PanoramaSection.tsx";
 import { PhotoGallery } from "../../../modules/space/PhotoGallery.tsx";
 import { floorLabel, floorsQuery, roomDetailQuery } from "../../../modules/space/queries.ts";
 
 export const Route = createFileRoute("/space/rooms/$roomId")({
+  validateSearch: z.object({ tab: z.enum(["mesh", "splat"]).optional().catch(undefined) }),
   component: RoomDetailPage,
 });
 
@@ -30,6 +33,8 @@ const backLink = (
 
 function RoomDetailPage() {
   const { roomId } = Route.useParams();
+  const { tab } = Route.useSearch();
+  const navigate = Route.useNavigate();
   const detail = useQuery(roomDetailQuery(roomId));
   const floors = useQuery(floorsQuery);
 
@@ -101,7 +106,13 @@ function RoomDetailPage() {
 
           {(room.hasMesh || room.hasSplat) && (
             <Section title="3D 瀏覽">
-              <Placeholder>3D 檢視器準備中。</Placeholder>
+              <ThreeDSection
+                mesh={room.media.find((m) => m.kind === "mesh")}
+                splat={room.media.find((m) => m.kind === "splat")}
+                tab={tab}
+                onTab={(t) => void navigate({ search: { tab: t }, replace: true })}
+                label={label}
+              />
             </Section>
           )}
         </div>
@@ -148,13 +159,5 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
       <dt className="text-ink-muted">{label}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </>
-  );
-}
-
-function Placeholder({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex aspect-[16/9] items-center justify-center rounded-card border border-dashed border-line-strong text-sm text-ink-muted">
-      {children}
-    </div>
   );
 }
