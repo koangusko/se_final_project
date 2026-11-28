@@ -4,12 +4,14 @@ import {
   MeshViewConfig,
   SplatViewConfig,
   type FloorDto,
+  type RoomDetailDto,
   type RoomDto,
   type RoomListQuery,
   type RoomMediaDto,
 } from "@class/shared/space";
 import type { Db } from "../../db/client.ts";
 import { floors, roomMedia, rooms } from "../../db/schema/index.ts";
+import { notFound } from "../../core/errors.ts";
 import { mediaUrl } from "../../core/media.ts";
 import { mainBuildingFirst } from "../../core/ordering.ts";
 
@@ -130,4 +132,23 @@ export async function listRooms(db: Db, query: RoomListQuery): Promise<RoomDto[]
     rows.map((r) => r.room.id),
   );
   return rows.map(({ room }) => toRoomDto(room, media.get(room.id) ?? []));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** 取得啟用中的教室，找不到（含停用、格式不對的 id）丟 404 */
+export async function getActiveRoom(db: Db, id: string): Promise<RoomRow> {
+  if (!UUID.test(id)) throw notFound("教室");
+  const [room] = await db
+    .select()
+    .from(rooms)
+    .where(and(eq(rooms.id, id), eq(rooms.isActive, true)));
+  if (!room) throw notFound("教室");
+  return room;
+}
+
+export async function getRoomDetail(db: Db, id: string): Promise<RoomDetailDto> {
+  const room = await getActiveRoom(db, id);
+  const media = (await mediaByRoom(db, [room.id])).get(room.id) ?? [];
+  return { ...toRoomDto(room, media), media: media.map(toMediaDto) };
 }

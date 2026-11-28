@@ -3,7 +3,13 @@
  * 規格：docs/modules/space.md
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { FloorDto, MediaKind, RoomDto } from "@class/shared/space";
+import {
+  SplatViewConfig,
+  type FloorDto,
+  type MediaKind,
+  type RoomDetailDto,
+  type RoomDto,
+} from "@class/shared/space";
 import { roomMedia } from "../src/db/schema/index.ts";
 import { insertFloor, insertRoom } from "./fixtures.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -155,8 +161,61 @@ describe("S1 教室清單", () => {
 });
 
 describe("S2 教室詳細", () => {
-  it.todo("未登入可以取得教室詳細資料與媒體清單");
-  it.todo("停用或不存在的教室回 404");
+  it("未登入可以取得教室詳細資料與媒體清單", async () => {
+    const floor = await insertFloor(t.db, { level: 21 });
+    const room = await insertRoom(t.db, {
+      floorId: floor.id,
+      type: "seminar_room",
+      equipment: ["投影機", "白板"],
+      description: "適合小組討論",
+      planX: 10,
+      planY: 20,
+      planW: 30,
+      planH: 40,
+    });
+    const [, , splat] = await t.db
+      .insert(roomMedia)
+      .values([
+        { ...media(room.id, "photo", "rooms/s2/b.jpg", 2), caption: "後方" },
+        { ...media(room.id, "photo", "rooms/s2/a.jpg", 1), caption: "前方" },
+        { ...media(room.id, "splat", "rooms/s2/m.spz", 3), viewConfig: SplatViewConfig.parse({}) },
+      ])
+      .returning();
+
+    const res = await t.request(`/api/space/rooms/${room.id}`);
+    expect(res.status).toBe(200);
+    const { room: detail } = (await res.json()) as { room: RoomDetailDto };
+    expect(detail).toMatchObject({
+      id: room.id,
+      code: room.code,
+      floorId: floor.id,
+      type: "seminar_room",
+      equipment: ["投影機", "白板"],
+      description: "適合小組討論",
+      placement: { x: 10, y: 20, w: 30, h: 40 },
+      coverUrl: "/media/rooms/s2/a.jpg",
+      hasSplat: true,
+      mediaCount: 3,
+    });
+    expect(detail.media.map((m) => m.caption)).toEqual(["前方", "後方", ""]);
+    expect(detail.media[2]).toMatchObject({
+      id: splat!.id,
+      kind: "splat",
+      url: "/media/rooms/s2/m.spz",
+      viewConfig: { rotation: [180, 0, 0] },
+      meshConfig: null,
+    });
+    expect(detail.media[0]).toMatchObject({ viewConfig: null, meshConfig: null });
+  });
+
+  it("停用或不存在的教室回 404", async () => {
+    const inactive = await insertRoom(t.db, { isActive: false });
+    for (const id of [inactive.id, "00000000-0000-4000-8000-000000000000", "not-a-uuid"]) {
+      const res = await t.request(`/api/space/rooms/${id}`);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+    }
+  });
 });
 
 describe("S3 管理員教室增刪改", () => {

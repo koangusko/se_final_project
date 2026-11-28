@@ -9,7 +9,7 @@ import { Hono } from "hono";
 import { RoomListQuery } from "@class/shared/space";
 import type { AppEnv } from "../../core/http.ts";
 import { validate } from "../../core/validate.ts";
-import { listFloors, listRooms } from "./rooms.ts";
+import { getRoomDetail, listFloors, listRooms } from "./rooms.ts";
 
 export const spaceRoutes = new Hono<AppEnv>()
   .get("/floors", async (c) => {
@@ -19,4 +19,8 @@ export const spaceRoutes = new Hono<AppEnv>()
   .get("/rooms", validate("query", RoomListQuery), async (c) => {
     const rooms = await listRooms(c.var.db, c.req.valid("query"));
     return c.json({ rooms });
+  })
+  .get("/rooms/:id", async (c) => {
+    const room = await getRoomDetail(c.var.db, c.req.param("id"));
+    return c.json({ room });
   });

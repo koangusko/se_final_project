@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { ROOM_TYPE_LABELS, type RoomDto } from "@class/shared/space";
 import { Badge } from "../../components/ui/index.ts";
 
@@ -7,7 +8,11 @@ export function RoomCard({ room, floorName }: { room: RoomDto; floorName: string
   const equipment = room.equipment.slice(0, MAX_EQUIPMENT);
   const more = room.equipment.length - equipment.length;
   return (
-    <article className="flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface">
+    <Link
+      to="/space/rooms/$roomId"
+      params={{ roomId: room.id }}
+      className="flex h-full flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-line-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
       <div className="aspect-[16/9] bg-surface-muted">
         {room.coverUrl ? (
           <img
@@ -25,10 +30,10 @@ export function RoomCard({ room, floorName }: { room: RoomDto; floorName: string
       <div className="flex flex-1 flex-col gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="font-semibold">
+            <h2 className="font-semibold">
               <span className="mr-1.5">{room.code}</span>
               <span className="font-normal text-ink-muted">{room.name}</span>
-            </h3>
+            </h2>
             <p className="text-sm text-ink-muted">
               {ROOM_TYPE_LABELS[room.type]}
               {floorName && ` · ${floorName}`} · {room.capacity} 人
@@ -53,6 +58,6 @@ export function RoomCard({ room, floorName }: { room: RoomDto; floorName: string
           </div>
         )}
       </div>
-    </article>
+    </Link>
   );
 }
