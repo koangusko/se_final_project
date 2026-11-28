@@ -179,7 +179,9 @@ export function MeshViewer({
             cameraTarget: toVec3(controls.target),
           }),
           captureCube: async (cubeSize) => {
-            const target = new THREE.WebGLCubeRenderTarget(cubeSize);
+            const target = new THREE.WebGLCubeRenderTarget(cubeSize, {
+              colorSpace: THREE.SRGBColorSpace,
+            });
             const cubeCamera = new THREE.CubeCamera(0.05, 500, target);
             cubeCamera.position.copy(camera.position);
             scene.add(cubeCamera);
