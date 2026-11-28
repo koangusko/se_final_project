@@ -1,7 +1,7 @@
-/** 管院空間查詢（S1）：教室清單與篩選。平面圖在 S4 補上。 */
+/** 管院空間查詢（S1、S4）：樓層切換 + 平面圖 + 教室清單與篩選。 */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { ROOM_TYPE_LABELS, ROOM_TYPES, type RoomListQuery } from "@class/shared/space";
 import {
@@ -15,7 +15,9 @@ import {
   Select,
 } from "../../components/ui/index.ts";
 import { floorLabel, floorsQuery, roomsQuery } from "../../modules/space/queries.ts";
+import { FloorPlan } from "../../modules/space/FloorPlan.tsx";
 import { RoomCard } from "../../modules/space/RoomCard.tsx";
+import { cn } from "../../lib/cn.ts";
 
 const CAPACITY_OPTIONS = [10, 20, 40, 60, 100] as const;
 
@@ -58,17 +60,38 @@ function SpacePage() {
   const setSearch = (patch: Partial<z.infer<typeof SearchSchema>>) =>
     void navigate({ search: (s) => ({ ...s, ...patch }), replace: true });
 
+  const [highlightId, setHighlightId] = useState<string | null>(null);
   const floorById = new Map((floors.data ?? []).map((f) => [f.id, f]));
   const list = (rooms.data ?? []).filter(
     (r) => !search.minCapacity || r.capacity >= search.minCapacity,
   );
   const hasFilter = Boolean(search.floorId || search.type || search.minCapacity || search.q);
+  const selectedFloor = search.floorId ? floorById.get(search.floorId) : undefined;
 
   return (
     <div>
       <PageHeader title="空間查詢" description="管理學院的教室、會議室與研討室。" />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 樓層切換：手機上橫向捲動 */}
+      <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <fieldset className="m-0 flex w-max min-w-0 gap-1.5 border-0 p-0">
+          <legend className="sr-only">樓層</legend>
+          <FloorButton active={!search.floorId} onClick={() => setSearch({ floorId: undefined })}>
+            全部樓層
+          </FloorButton>
+          {floors.data?.map((f) => (
+            <FloorButton
+              key={f.id}
+              active={search.floorId === f.id}
+              onClick={() => setSearch({ floorId: f.id })}
+            >
+              {floorLabel(f)}
+            </FloorButton>
+          ))}
+        </fieldset>
+      </div>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Field label="關鍵字">
           {(p) => (
             <Input
@@ -78,22 +101,6 @@ function SpacePage() {
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
             />
-          )}
-        </Field>
-        <Field label="樓層">
-          {(p) => (
-            <Select
-              {...p}
-              value={search.floorId ?? ""}
-              onChange={(e) => setSearch({ floorId: e.target.value || undefined })}
-            >
-              <option value="">全部樓層</option>
-              {floors.data?.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {floorLabel(f)}
-                </option>
-              ))}
-            </Select>
           )}
         </Field>
         <Field label="類型">
@@ -156,20 +163,72 @@ function SpacePage() {
             : {})}
         />
       ) : (
-        <>
-          <p className="mb-3 text-sm text-ink-muted">共 {list.length} 間</p>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {list.map((room) => {
-              const floor = room.floorId ? floorById.get(room.floorId) : undefined;
-              return (
-                <li key={room.id}>
-                  <RoomCard room={room} floorName={floor ? floorLabel(floor) : null} />
-                </li>
-              );
-            })}
-          </ul>
-        </>
+        <div
+          className={cn(
+            selectedFloor && "grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start",
+          )}
+        >
+          {selectedFloor && (
+            <div className="lg:sticky lg:top-4">
+              <FloorPlan
+                floor={selectedFloor}
+                rooms={list}
+                highlightId={highlightId}
+                onHighlight={setHighlightId}
+              />
+            </div>
+          )}
+          <div>
+            <p className="mb-3 text-sm text-ink-muted">共 {list.length} 間</p>
+            <ul
+              className={cn(
+                "grid gap-4 sm:grid-cols-2",
+                selectedFloor ? "lg:grid-cols-1 xl:grid-cols-2" : "lg:grid-cols-3",
+              )}
+            >
+              {list.map((room) => {
+                const floor = room.floorId ? floorById.get(room.floorId) : undefined;
+                return (
+                  <li
+                    key={room.id}
+                    onPointerEnter={(e) => e.pointerType === "mouse" && setHighlightId(room.id)}
+                    onPointerLeave={() => setHighlightId(null)}
+                    className={cn("rounded-card", highlightId === room.id && "ring-2 ring-accent")}
+                  >
+                    <RoomCard room={room} floorName={floor ? floorLabel(floor) : null} />
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
       )}
     </div>
+  );
+}
+
+function FloorButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        "min-h-11 rounded-lg border px-3 text-sm whitespace-nowrap sm:min-h-9",
+        active
+          ? "border-accent bg-accent-soft font-medium text-accent"
+          : "border-line bg-surface text-ink-muted hover:bg-surface-muted",
+      )}
+    >
+      {children}
+    </button>
   );
 }
