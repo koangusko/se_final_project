@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { RoomListQuery } from "@class/shared/space";
-import { api, unwrap } from "../../lib/api.ts";
+import { api, ApiError, unwrap } from "../../lib/api.ts";
 
 export const floorsQuery = queryOptions({
   queryKey: ["space", "floors"],
@@ -18,3 +18,10 @@ export const roomsQuery = (query: RoomListQuery) =>
 export function floorLabel(f: { building: string; name: string }) {
   return f.building === "管理學院" ? f.name : `${f.building} ${f.name}`;
 }
+
+export const roomDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["space", "rooms", "detail", id],
+    queryFn: async () => (await unwrap(api.space.rooms[":id"].$get({ param: { id } }))).room,
+    retry: (count, err) => !(err instanceof ApiError && err.status === 404) && count < 2,
+  });
