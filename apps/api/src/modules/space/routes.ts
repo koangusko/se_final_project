@@ -10,9 +10,11 @@ import {
   FloorInput,
   FloorPatchInput,
   FloorPlanQuery,
+  MediaUploadQuery,
   RoomInput,
   RoomListQuery,
   RoomPatchInput,
+  UpdateMediaInput,
   UpdatePlacementInput,
 } from "@class/shared/space";
 import { requireAction } from "../../core/guards.ts";
@@ -26,6 +28,7 @@ import {
   listRooms,
   updateRoom,
 } from "./rooms.ts";
+import { deleteRoomMedia, updateRoomMedia, uploadRoomMedia } from "./media.ts";
 import { createFloor, deleteFloor, savePlanImage, setPlacement, updateFloor } from "./floors.ts";
 
 export const spaceRoutes = new Hono<AppEnv>()
@@ -101,4 +104,33 @@ export const spaceRoutes = new Hono<AppEnv>()
       const room = await setPlacement(c.var.db, c.req.param("id"), c.req.valid("json").placement);
       return c.json({ room });
     },
-  );
+  )
+  // ---- S5 媒體 ----
+  .put(
+    "/rooms/:id/media",
+    requireAction("space.manage"),
+    validate("query", MediaUploadQuery),
+    async (c) => {
+      const media = await uploadRoomMedia(
+        c.var.db,
+        c.var.config,
+        c.req.param("id"),
+        c.req.valid("query"),
+        { contentType: c.req.header("content-type"), body: c.req.raw.body },
+      );
+      return c.json({ media }, 201);
+    },
+  )
+  .patch(
+    "/media/:mediaId",
+    requireAction("space.manage"),
+    validate("json", UpdateMediaInput),
+    async (c) => {
+      const media = await updateRoomMedia(c.var.db, c.req.param("mediaId"), c.req.valid("json"));
+      return c.json({ media });
+    },
+  )
+  .delete("/media/:mediaId", requireAction("space.manage"), async (c) => {
+    await deleteRoomMedia(c.var.db, c.var.config, c.req.param("mediaId"));
+    return c.json({ ok: true as const });
+  });

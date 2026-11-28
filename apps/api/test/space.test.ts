@@ -2,16 +2,19 @@
  * 空間查詢模組驗收測試。做任務時把對應的 it.todo 改成 it(...) 並實作，測試名稱不要改。
  * 規格：docs/modules/space.md
  */
-import { readFile, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   FLOOR_PLAN_LIMITS,
+  MEDIA_LIMITS,
+  MeshViewConfig,
   SplatViewConfig,
   type FloorDto,
   type MediaKind,
   type RoomDetailDto,
   type RoomDto,
+  type RoomMediaDto,
 } from "@class/shared/space";
 import { eq } from "drizzle-orm";
 import { bookings, roomMedia, rooms } from "../src/db/schema/index.ts";
@@ -547,14 +550,257 @@ describe("S4 樓層與平面圖", () => {
   });
 });
 
+async function uploadMedia(
+  roomId: string,
+  query: Record<string, string>,
+  body: Uint8Array,
+  type = "application/octet-stream",
+  as?: TestUser,
+) {
+  const admin = as ?? (await t.createUser({ role: "admin" }));
+  return t.request(`/api/space/rooms/${roomId}/media?${new URLSearchParams(query).toString()}`, {
+    method: "PUT",
+    as: admin,
+    body,
+    headers: { "content-type": type },
+  });
+}
+const fileOf = (url: string) => path.join(t.config.mediaDir, url.replace(/^\/media\//, ""));
+
 describe("S5 媒體上傳", () => {
-  it.todo("管理員可以上傳照片，檔案寫入媒體資料夾並回傳網址");
-  it.todo("全景圖格式不對回 400，超過大小上限回 413");
-  it.todo("3D 格局只接受 .glb，上傳後有預設設定，可以修改");
-  it.todo("3D 模型只接受 .spz");
-  it.todo("可以修改說明與 viewConfig");
-  it.todo("刪除媒體會一併刪除檔案");
-  it.todo("多間教室共用的檔案，最後一筆刪掉才刪檔案");
+  it("管理員可以上傳照片，檔案寫入媒體資料夾並回傳網址", async () => {
+    const room = await insertRoom(t.db);
+    const res = await uploadMedia(
+      room.id,
+      { kind: "photo", caption: "前門" },
+      new Uint8Array([9, 8, 7]),
+      "image/jpeg",
+    );
+    expect(res.status).toBe(201);
+    const { media: m } = (await res.json()) as { media: RoomMediaDto };
+    expect(m).toMatchObject({
+      roomId: room.id,
+      kind: "photo",
+      mimeType: "image/jpeg",
+      sizeBytes: 3,
+      caption: "前門",
+      viewConfig: null,
+      meshConfig: null,
+    });
+    expect(m.url).toMatch(new RegExp(`^/media/rooms/${room.id}/[0-9a-f-]+\\.jpg$`));
+    expect(await readFile(fileOf(m.url))).toEqual(Buffer.from([9, 8, 7]));
+
+    // 第二張排在後面，清單的封面是第一張
+    const second = await uploadMedia(room.id, { kind: "photo" }, new Uint8Array([1]), "image/png");
+    const { media: m2 } = (await second.json()) as { media: RoomMediaDto };
+    expect(m2.sortOrder).toBeGreaterThan(m.sortOrder);
+    expect(m2.url).toMatch(/\.png$/);
+    const listed = (await getRooms()).find((r) => r.id === room.id);
+    expect(listed).toMatchObject({ coverUrl: m.url, mediaCount: 2 });
+
+    const user = await t.createUser();
+    const forbidden = await uploadMedia(
+      room.id,
+      { kind: "photo" },
+      new Uint8Array([1]),
+      "image/png",
+      user,
+    );
+    expect(forbidden.status).toBe(403);
+    const missing = await uploadMedia(
+      "00000000-0000-4000-8000-000000000000",
+      { kind: "photo" },
+      new Uint8Array([1]),
+      "image/png",
+    );
+    expect(missing.status).toBe(404);
+  });
+
+  it("全景圖格式不對回 400，超過大小上限回 413", async () => {
+    const room = await insertRoom(t.db);
+    const png = await uploadMedia(room.id, { kind: "panorama" }, new Uint8Array([1]), "image/png");
+    expect(png.status).toBe(400);
+    expect(await png.json()).toMatchObject({ error: { code: "VALIDATION" } });
+
+    const big = new Uint8Array(MEDIA_LIMITS.panorama.maxBytes + 1);
+    const tooBig = await uploadMedia(room.id, { kind: "panorama" }, big, "image/jpeg");
+    expect(tooBig.status).toBe(413);
+
+    const ok = await uploadMedia(room.id, { kind: "panorama" }, new Uint8Array([1]), "image/webp");
+    expect(ok.status).toBe(201);
+    // 失敗的上傳不留資料列與檔案
+    const rows = await t.db.select().from(roomMedia).where(eq(roomMedia.roomId, room.id));
+    expect(rows).toHaveLength(1);
+    const files = await readdir(path.join(t.config.mediaDir, "rooms", room.id));
+    expect(files).toHaveLength(1);
+
+    const badKind = await uploadMedia(
+      room.id,
+      { kind: "video" },
+      new Uint8Array([1]),
+      "image/jpeg",
+    );
+    expect(badKind.status).toBe(400);
+  });
+
+  it("3D 格局只接受 .glb，上傳後有預設設定，可以修改", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const bad = await uploadMedia(
+      room.id,
+      { kind: "mesh", filename: "room.obj" },
+      new Uint8Array([1]),
+    );
+    expect(bad.status).toBe(400);
+    const none = await uploadMedia(room.id, { kind: "mesh" }, new Uint8Array([1]));
+    expect(none.status).toBe(400);
+
+    const res = await uploadMedia(
+      room.id,
+      { kind: "mesh", filename: "Room.GLB" },
+      new Uint8Array([1, 2]),
+    );
+    expect(res.status).toBe(201);
+    const { media: m } = (await res.json()) as { media: RoomMediaDto };
+    expect(m.url).toMatch(/\.glb$/);
+    expect(m.mimeType).toBe("model/gltf-binary");
+    expect(m.meshConfig).toEqual(MeshViewConfig.parse({}));
+    expect(m.viewConfig).toBeNull();
+    expect((await getRooms()).find((r) => r.id === room.id)?.hasMesh).toBe(true);
+
+    const meshConfig = {
+      rotationY: 90,
+      ceilingCut: null,
+      cameraPosition: [1, 2, 3],
+      cameraTarget: [0, 0, 0],
+    };
+    const patched = await t.request(`/api/space/media/${m.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { meshConfig },
+    });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { media: RoomMediaDto }).media.meshConfig).toEqual(
+      meshConfig,
+    );
+
+    // mesh 不能設 splat 的 viewConfig
+    const wrong = await t.request(`/api/space/media/${m.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { viewConfig: SplatViewConfig.parse({}) },
+    });
+    expect(wrong.status).toBe(400);
+  });
+
+  it("3D 模型只接受 .spz", async () => {
+    const room = await insertRoom(t.db);
+    for (const filename of ["model.ply", "model.splat", "spz"]) {
+      const res = await uploadMedia(room.id, { kind: "splat", filename }, new Uint8Array([1]));
+      expect(res.status).toBe(400);
+    }
+    const ok = await uploadMedia(
+      room.id,
+      { kind: "splat", filename: "model.spz" },
+      new Uint8Array([1]),
+    );
+    expect(ok.status).toBe(201);
+    const { media: m } = (await ok.json()) as { media: RoomMediaDto };
+    expect(m.url).toMatch(/\.spz$/);
+    expect(m.viewConfig).toEqual(SplatViewConfig.parse({}));
+    expect(m.meshConfig).toBeNull();
+  });
+
+  it("可以修改說明與 viewConfig", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const res = await uploadMedia(
+      room.id,
+      { kind: "splat", filename: "a.spz" },
+      new Uint8Array([1]),
+    );
+    const { media: m } = (await res.json()) as { media: RoomMediaDto };
+    const viewConfig = {
+      rotation: [0, 90, 0],
+      position: [0, -1, 0],
+      scale: 2,
+      cameraPosition: [0, 1, 5],
+      cameraTarget: [0, 1, 0],
+    };
+    const patched = await t.request(`/api/space/media/${m.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { caption: "  新說明  ", sortOrder: 7, viewConfig },
+    });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { media: RoomMediaDto }).media).toMatchObject({
+      caption: "新說明",
+      sortOrder: 7,
+      viewConfig,
+    });
+
+    const photo = await uploadMedia(room.id, { kind: "photo" }, new Uint8Array([1]), "image/jpeg");
+    const { media: p } = (await photo.json()) as { media: RoomMediaDto };
+    const wrong = await t.request(`/api/space/media/${p.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { viewConfig },
+    });
+    expect(wrong.status).toBe(400);
+
+    const invalid = await t.request(`/api/space/media/${m.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { viewConfig: { ...viewConfig, scale: -1 } },
+    });
+    expect(invalid.status).toBe(400);
+
+    const missing = await t.request("/api/space/media/00000000-0000-4000-8000-000000000000", {
+      method: "PATCH",
+      as: admin,
+      json: { caption: "x" },
+    });
+    expect(missing.status).toBe(404);
+    const user = await t.createUser();
+    const forbidden = await t.request(`/api/space/media/${m.id}`, {
+      method: "PATCH",
+      as: user,
+      json: { caption: "x" },
+    });
+    expect(forbidden.status).toBe(403);
+  });
+
+  it("刪除媒體會一併刪除檔案", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const res = await uploadMedia(room.id, { kind: "photo" }, new Uint8Array([1]), "image/jpeg");
+    const { media: m } = (await res.json()) as { media: RoomMediaDto };
+    const del = await t.request(`/api/space/media/${m.id}`, { method: "DELETE", as: admin });
+    expect(del.status).toBe(200);
+    expect(await del.json()).toEqual({ ok: true });
+    await expect(stat(fileOf(m.url))).rejects.toThrow(/ENOENT/);
+    expect(await t.db.select().from(roomMedia).where(eq(roomMedia.id, m.id))).toHaveLength(0);
+    const again = await t.request(`/api/space/media/${m.id}`, { method: "DELETE", as: admin });
+    expect(again.status).toBe(404);
+  });
+
+  it("多間教室共用的檔案，最後一筆刪掉才刪檔案", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const a = await insertRoom(t.db);
+    const b = await insertRoom(t.db);
+    const rel = "rooms/shared/demo.glb";
+    await mkdir(path.join(t.config.mediaDir, "rooms", "shared"), { recursive: true });
+    await writeFile(path.join(t.config.mediaDir, rel), "demo");
+    const [ma, mb] = await t.db
+      .insert(roomMedia)
+      .values([media(a.id, "mesh", rel, 0), media(b.id, "mesh", rel, 0)])
+      .returning();
+
+    await t.request(`/api/space/media/${ma!.id}`, { method: "DELETE", as: admin });
+    expect((await stat(path.join(t.config.mediaDir, rel))).isFile()).toBe(true);
+    await t.request(`/api/space/media/${mb!.id}`, { method: "DELETE", as: admin });
+    await expect(stat(path.join(t.config.mediaDir, rel))).rejects.toThrow(/ENOENT/);
+  });
 });
 
 describe("S9 與預約整合", () => {

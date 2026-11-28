@@ -142,6 +142,14 @@ function RoomAdminPage() {
               <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>
                 編輯
               </Button>
+              <ButtonLink
+                size="sm"
+                variant="secondary"
+                to="/space/admin/rooms/$roomId"
+                params={{ roomId: r.id }}
+              >
+                媒體
+              </ButtonLink>
               <Button
                 size="sm"
                 variant="ghost"
