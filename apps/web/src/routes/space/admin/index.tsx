@@ -6,6 +6,7 @@ import { ROOM_TYPE_LABELS, type RoomDto } from "@class/shared/space";
 import {
   Badge,
   Button,
+  ButtonLink,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -60,7 +61,14 @@ function RoomAdminPage() {
       <PageHeader
         title="教室管理"
         description="新增、修改教室資料。停用的教室不會出現在清單，但預約與課程紀錄仍然保留。"
-        actions={<Button onClick={() => setEditing("new")}>新增教室</Button>}
+        actions={
+          <>
+            <ButtonLink to="/space/admin/floors" variant="secondary">
+              樓層與平面圖
+            </ButtonLink>
+            <Button onClick={() => setEditing("new")}>新增教室</Button>
+          </>
+        }
       />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">

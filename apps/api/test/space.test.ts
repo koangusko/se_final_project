@@ -2,8 +2,11 @@
  * 空間查詢模組驗收測試。做任務時把對應的 it.todo 改成 it(...) 並實作，測試名稱不要改。
  * 規格：docs/modules/space.md
  */
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  FLOOR_PLAN_LIMITS,
   SplatViewConfig,
   type FloorDto,
   type MediaKind,
@@ -27,10 +30,10 @@ async function getRooms(query = "") {
   return ((await res.json()) as { rooms: RoomDto[] }).rooms;
 }
 
-const media = (roomId: string, kind: MediaKind, path: string, sortOrder: number) => ({
+const media = (roomId: string, kind: MediaKind, relPath: string, sortOrder: number) => ({
   roomId,
   kind,
-  path,
+  path: relPath,
   mimeType: "application/octet-stream",
   sizeBytes: 1,
   sortOrder,
@@ -399,10 +402,149 @@ describe("S3 管理員教室增刪改", () => {
 });
 
 describe("S4 樓層與平面圖", () => {
-  it.todo("管理員可以新增、修改樓層；同建築同樓層重複回 409");
-  it.todo("還有教室的樓層不能刪除，回 409 INVALID_STATE");
-  it.todo("上傳平面圖後樓層回傳 planImageUrl 與寬高");
-  it.todo("可以設定與清除教室在平面圖上的位置");
+  it("管理員可以新增、修改樓層；同建築同樓層重複回 409", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const res = await t.request("/api/space/floors", {
+      as: admin,
+      json: { level: 9, name: "9F" },
+    });
+    expect(res.status).toBe(201);
+    const { floor } = (await res.json()) as { floor: FloorDto };
+    expect(floor).toMatchObject({ building: "管理學院", level: 9, name: "9F", planImageUrl: null });
+
+    // 不同建築同樓層可以
+    const other = await t.request("/api/space/floors", {
+      as: admin,
+      json: { building: "教學大樓B", level: 9, name: "B9F" },
+    });
+    expect(other.status).toBe(201);
+
+    const dup = await t.request("/api/space/floors", {
+      as: admin,
+      json: { level: 9, name: "又一個 9F" },
+    });
+    expect(dup.status).toBe(409);
+    expect(await dup.json()).toMatchObject({ error: { code: "DUPLICATE" } });
+
+    const patched = await t.request(`/api/space/floors/${floor.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { name: "九樓" },
+    });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { floor: FloorDto }).floor).toMatchObject({
+      building: "管理學院",
+      level: 9,
+      name: "九樓",
+    });
+
+    const dupPatch = await t.request(`/api/space/floors/${floor.id}`, {
+      method: "PATCH",
+      as: admin,
+      json: { building: "教學大樓B" },
+    });
+    expect(dupPatch.status).toBe(409);
+
+    const user = await t.createUser();
+    const forbidden = await t.request("/api/space/floors", {
+      as: user,
+      json: { level: 10, name: "10F" },
+    });
+    expect(forbidden.status).toBe(403);
+  });
+
+  it("還有教室的樓層不能刪除，回 409 INVALID_STATE", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const floor = await insertFloor(t.db, { level: 25 });
+    const room = await insertRoom(t.db, { floorId: floor.id });
+    const blocked = await t.request(`/api/space/floors/${floor.id}`, {
+      method: "DELETE",
+      as: admin,
+    });
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({ error: { code: "INVALID_STATE" } });
+
+    // 只剩停用的教室時可以刪，那些教室的樓層變成未指定
+    await t.request(`/api/space/rooms/${room.id}`, { method: "DELETE", as: admin });
+    const ok = await t.request(`/api/space/floors/${floor.id}`, { method: "DELETE", as: admin });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true });
+    const [row] = await t.db.select().from(rooms).where(eq(rooms.id, room.id));
+    expect(row?.floorId).toBeNull();
+    const list = (await (await t.request("/api/space/floors")).json()) as { floors: FloorDto[] };
+    expect(list.floors.map((f) => f.id)).not.toContain(floor.id);
+
+    const missing = await t.request(`/api/space/floors/${floor.id}`, {
+      method: "DELETE",
+      as: admin,
+    });
+    expect(missing.status).toBe(404);
+  });
+
+  it("上傳平面圖後樓層回傳 planImageUrl 與寬高", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const floor = await insertFloor(t.db, { level: 26 });
+    const upload = (body: Uint8Array, type: string, query = "?width=1200&height=800") =>
+      t.request(`/api/space/floors/${floor.id}/plan${query}`, {
+        method: "PUT",
+        as: admin,
+        body,
+        headers: { "content-type": type },
+      });
+
+    const res = await upload(new Uint8Array([1, 2, 3]), "image/png");
+    expect(res.status).toBe(200);
+    const { floor: f } = (await res.json()) as { floor: FloorDto };
+    expect(f).toMatchObject({ planWidth: 1200, planHeight: 800 });
+    expect(f.planImageUrl).toMatch(new RegExp(`^/media/floors/${floor.id}/[0-9a-f-]+\\.png$`));
+    const first = path.join(t.config.mediaDir, f.planImageUrl!.replace("/media/", ""));
+    expect(await readFile(first)).toEqual(Buffer.from([1, 2, 3]));
+
+    // 換一張：舊檔案刪掉
+    const again = await upload(new Uint8Array([4, 5]), "image/webp", "?width=10&height=20");
+    const { floor: f2 } = (await again.json()) as { floor: FloorDto };
+    expect(f2).toMatchObject({ planWidth: 10, planHeight: 20 });
+    expect(f2.planImageUrl).toMatch(/\.webp$/);
+    await expect(stat(first)).rejects.toThrow(/ENOENT/);
+
+    expect((await upload(new Uint8Array([1]), "image/gif")).status).toBe(400);
+    expect((await upload(new Uint8Array([1]), "image/png", "?width=0&height=5")).status).toBe(400);
+    const big = new Uint8Array(FLOOR_PLAN_LIMITS.maxBytes + 1);
+    expect((await upload(big, "image/png")).status).toBe(413);
+  });
+
+  it("可以設定與清除教室在平面圖上的位置", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const floor = await insertFloor(t.db, { level: 27 });
+    const room = await insertRoom(t.db, { floorId: floor.id });
+    const put = (placement: unknown, as: TestUser = admin, id = room.id) =>
+      t.request(`/api/space/rooms/${id}/placement`, {
+        method: "PUT",
+        as,
+        json: { placement },
+      });
+
+    const set = await put({ x: 100, y: 50, w: 80, h: 60 });
+    expect(set.status).toBe(200);
+    expect(((await set.json()) as { room: RoomDto }).room.placement).toEqual({
+      x: 100,
+      y: 50,
+      w: 80,
+      h: 60,
+    });
+    const listed = (await getRooms(`?floorId=${floor.id}`)).find((r) => r.id === room.id);
+    expect(listed?.placement).toEqual({ x: 100, y: 50, w: 80, h: 60 });
+
+    const cleared = await put(null);
+    expect(((await cleared.json()) as { room: RoomDto }).room.placement).toBeNull();
+
+    expect((await put({ x: -1, y: 0, w: 1, h: 1 })).status).toBe(400);
+    // 沒有樓層的教室不能放
+    const noFloor = await insertRoom(t.db);
+    const res = await put({ x: 1, y: 1, w: 1, h: 1 }, admin, noFloor.id);
+    expect(res.status).toBe(409);
+    expect((await put(null, await t.createUser())).status).toBe(403);
+  });
 });
 
 describe("S5 媒體上傳", () => {

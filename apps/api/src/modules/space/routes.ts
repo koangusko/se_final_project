@@ -6,7 +6,15 @@
  * 路由要用串接寫法（new Hono().get(...).post(...)），前端的型別才推得出來。
  */
 import { Hono } from "hono";
-import { RoomInput, RoomListQuery, RoomPatchInput } from "@class/shared/space";
+import {
+  FloorInput,
+  FloorPatchInput,
+  FloorPlanQuery,
+  RoomInput,
+  RoomListQuery,
+  RoomPatchInput,
+  UpdatePlacementInput,
+} from "@class/shared/space";
 import { requireAction } from "../../core/guards.ts";
 import type { AppEnv } from "../../core/http.ts";
 import { validate } from "../../core/validate.ts";
@@ -18,6 +26,7 @@ import {
   listRooms,
   updateRoom,
 } from "./rooms.ts";
+import { createFloor, deleteFloor, savePlanImage, setPlacement, updateFloor } from "./floors.ts";
 
 export const spaceRoutes = new Hono<AppEnv>()
   .get("/floors", async (c) => {
@@ -50,4 +59,46 @@ export const spaceRoutes = new Hono<AppEnv>()
   .delete("/rooms/:id", requireAction("space.manage"), async (c) => {
     await deactivateRoom(c.var.db, c.req.param("id"));
     return c.json({ ok: true as const });
-  });
+  })
+  // ---- S4 樓層與平面圖 ----
+  .post("/floors", requireAction("space.manage"), validate("json", FloorInput), async (c) => {
+    const floor = await createFloor(c.var.db, c.req.valid("json"));
+    return c.json({ floor }, 201);
+  })
+  .patch(
+    "/floors/:id",
+    requireAction("space.manage"),
+    validate("json", FloorPatchInput),
+    async (c) => {
+      const floor = await updateFloor(c.var.db, c.req.param("id"), c.req.valid("json"));
+      return c.json({ floor });
+    },
+  )
+  .delete("/floors/:id", requireAction("space.manage"), async (c) => {
+    await deleteFloor(c.var.db, c.var.config, c.req.param("id"));
+    return c.json({ ok: true as const });
+  })
+  .put(
+    "/floors/:id/plan",
+    requireAction("space.manage"),
+    validate("query", FloorPlanQuery),
+    async (c) => {
+      const floor = await savePlanImage(
+        c.var.db,
+        c.var.config,
+        c.req.param("id"),
+        { contentType: c.req.header("content-type"), body: c.req.raw.body },
+        c.req.valid("query"),
+      );
+      return c.json({ floor });
+    },
+  )
+  .put(
+    "/rooms/:id/placement",
+    requireAction("space.manage"),
+    validate("json", UpdatePlacementInput),
+    async (c) => {
+      const room = await setPlacement(c.var.db, c.req.param("id"), c.req.valid("json").placement);
+      return c.json({ room });
+    },
+  );
