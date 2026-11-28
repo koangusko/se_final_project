@@ -6,10 +6,18 @@
  * 路由要用串接寫法（new Hono().get(...).post(...)），前端的型別才推得出來。
  */
 import { Hono } from "hono";
-import { RoomListQuery } from "@class/shared/space";
+import { RoomInput, RoomListQuery, RoomPatchInput } from "@class/shared/space";
+import { requireAction } from "../../core/guards.ts";
 import type { AppEnv } from "../../core/http.ts";
 import { validate } from "../../core/validate.ts";
-import { getRoomDetail, listFloors, listRooms } from "./rooms.ts";
+import {
+  createRoom,
+  deactivateRoom,
+  getRoomDetail,
+  listFloors,
+  listRooms,
+  updateRoom,
+} from "./rooms.ts";
 
 export const spaceRoutes = new Hono<AppEnv>()
   .get("/floors", async (c) => {
@@ -23,4 +31,23 @@ export const spaceRoutes = new Hono<AppEnv>()
   .get("/rooms/:id", async (c) => {
     const room = await getRoomDetail(c.var.db, c.req.param("id"));
     return c.json({ room });
+  })
+
+  // ---- S3 管理員教室增刪改 ----
+  .post("/rooms", requireAction("space.manage"), validate("json", RoomInput), async (c) => {
+    const room = await createRoom(c.var.db, c.req.valid("json"));
+    return c.json({ room }, 201);
+  })
+  .patch(
+    "/rooms/:id",
+    requireAction("space.manage"),
+    validate("json", RoomPatchInput),
+    async (c) => {
+      const room = await updateRoom(c.var.db, c.req.param("id"), c.req.valid("json"));
+      return c.json({ room });
+    },
+  )
+  .delete("/rooms/:id", requireAction("space.manage"), async (c) => {
+    await deactivateRoom(c.var.db, c.req.param("id"));
+    return c.json({ ok: true as const });
   });
