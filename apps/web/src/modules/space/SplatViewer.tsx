@@ -134,7 +134,8 @@ export function SplatViewer({
               update: true,
               filter: false,
             });
-            return { THREE, renderer, cube, dispose: () => cube.dispose() };
+            // Spark 的 cube render target 是共用的（下次呼叫會重用），不能 dispose
+            return { THREE, renderer, cube, dispose: () => undefined };
           },
         };
         cleanups.push(() => {

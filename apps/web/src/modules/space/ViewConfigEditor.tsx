@@ -13,6 +13,7 @@ import {
 } from "@class/shared/space";
 import { Button, Checkbox, Field, InlineError, Input } from "../../components/ui/index.ts";
 import { api, unwrap } from "../../lib/api.ts";
+import { GeneratePanoramaButton } from "./GeneratePanoramaButton.tsx";
 import { MeshViewer } from "./MeshViewer.tsx";
 import { SplatViewer } from "./SplatViewer.tsx";
 import type { ViewerHandle } from "./viewer-handle.ts";
@@ -130,6 +131,7 @@ export function MeshConfigEditor({ media, label }: { media: RoomMediaDto; label:
         >
           把目前視角存成預設
         </Button>
+        <GeneratePanoramaButton roomId={media.roomId} handleRef={handle} />
         {saved.cameraPosition && (
           <Button
             variant="ghost"
@@ -223,6 +225,7 @@ export function SplatConfigEditor({ media, label }: { media: RoomMediaDto; label
         >
           把目前視角存成預設
         </Button>
+        <GeneratePanoramaButton roomId={media.roomId} handleRef={handle} />
       </div>
       <InlineError error={save.error} />
     </div>
