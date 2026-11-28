@@ -2,7 +2,10 @@
  * 空間查詢模組驗收測試。做任務時把對應的 it.todo 改成 it(...) 並實作，測試名稱不要改。
  * 規格：docs/modules/space.md
  */
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { FloorDto, MediaKind, RoomDto } from "@class/shared/space";
+import { roomMedia } from "../src/db/schema/index.ts";
+import { insertFloor, insertRoom } from "./fixtures.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
 let t: TestContext;
@@ -11,13 +14,144 @@ beforeAll(async () => {
 });
 afterAll(() => t?.close());
 
+async function getRooms(query = "") {
+  const res = await t.request(`/api/space/rooms${query}`);
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { rooms: RoomDto[] }).rooms;
+}
+
+const media = (roomId: string, kind: MediaKind, path: string, sortOrder: number) => ({
+  roomId,
+  kind,
+  path,
+  mimeType: "application/octet-stream",
+  sizeBytes: 1,
+  sortOrder,
+});
+
 describe("S1 教室清單", () => {
-  it.todo("未登入也能取得樓層清單，依建築與樓層排序");
-  it.todo("未登入也能取得教室清單，不包含停用的教室");
-  it.todo("可以依樓層、類型篩選");
-  it.todo("q 可以搜尋代碼、名稱與設備");
-  it.todo("bookable=1 只回可預約的教室");
-  it.todo("coverUrl、hasPanorama、hasSplat 依媒體正確計算");
+  it("未登入也能取得樓層清單，依建築與樓層排序", async () => {
+    const other = await insertFloor(t.db, { building: "教學大樓A", level: 1, name: "A1F" });
+    const main2 = await insertFloor(t.db, { building: "管理學院", level: 2, name: "2F" });
+    const main1 = await insertFloor(t.db, { building: "管理學院", level: -1, name: "B1" });
+    const res = await t.request("/api/space/floors");
+    expect(res.status).toBe(200);
+    const { floors } = (await res.json()) as { floors: FloorDto[] };
+    const ids = floors.map((f) => f.id).filter((id) => [other.id, main2.id, main1.id].includes(id));
+    expect(ids).toEqual([main1.id, main2.id, other.id]);
+    expect(floors.find((f) => f.id === main2.id)).toMatchObject({
+      building: "管理學院",
+      level: 2,
+      name: "2F",
+      planImageUrl: null,
+    });
+  });
+
+  it("未登入也能取得教室清單，不包含停用的教室", async () => {
+    const active = await insertRoom(t.db, { code: "S1-ACT" });
+    const inactive = await insertRoom(t.db, { code: "S1-OFF", isActive: false });
+    const rooms = await getRooms();
+    const ids = rooms.map((r) => r.id);
+    expect(ids).toContain(active.id);
+    expect(ids).not.toContain(inactive.id);
+    expect(rooms.find((r) => r.id === active.id)).toMatchObject({
+      code: "S1-ACT",
+      type: "classroom",
+      capacity: 40,
+      equipment: [],
+      placement: null,
+      coverUrl: null,
+      hasPanorama: false,
+      hasMesh: false,
+      hasSplat: false,
+      mediaCount: 0,
+    });
+  });
+
+  it("可以依樓層、類型篩選", async () => {
+    const floor = await insertFloor(t.db, { level: 20 });
+    const a = await insertRoom(t.db, { floorId: floor.id, type: "computer_lab" });
+    const b = await insertRoom(t.db, { floorId: floor.id, type: "meeting_room" });
+    const c = await insertRoom(t.db, { type: "computer_lab" });
+
+    const byFloor = (await getRooms(`?floorId=${floor.id}`)).map((r) => r.id);
+    expect(byFloor.toSorted()).toEqual([a.id, b.id].toSorted());
+
+    const byType = (await getRooms("?type=computer_lab")).map((r) => r.id);
+    expect(byType).toContain(a.id);
+    expect(byType).toContain(c.id);
+    expect(byType).not.toContain(b.id);
+
+    const both = (await getRooms(`?floorId=${floor.id}&type=computer_lab`)).map((r) => r.id);
+    expect(both).toEqual([a.id]);
+
+    const bad = await t.request("/api/space/rooms?type=nope");
+    expect(bad.status).toBe(400);
+  });
+
+  it("q 可以搜尋代碼、名稱與設備", async () => {
+    const byCode = await insertRoom(t.db, { code: "QX-201", name: "甲" });
+    const byName = await insertRoom(t.db, { name: "量子研討室" });
+    const byEquip = await insertRoom(t.db, { equipment: ["投影機", "Smart Board"] });
+
+    expect((await getRooms("?q=qx-2")).map((r) => r.id)).toEqual([byCode.id]);
+    expect((await getRooms(`?q=${encodeURIComponent("量子")}`)).map((r) => r.id)).toEqual([
+      byName.id,
+    ]);
+    expect((await getRooms("?q=smart")).map((r) => r.id)).toEqual([byEquip.id]);
+    // LIKE 的萬用字元要當一般字元
+    expect(await getRooms(`?q=${encodeURIComponent("%")}`)).toEqual([]);
+  });
+
+  it("bookable=1 只回可預約的教室", async () => {
+    const yes = await insertRoom(t.db, { isBookable: true });
+    const no = await insertRoom(t.db, { isBookable: false });
+    const ids = (await getRooms("?bookable=1")).map((r) => r.id);
+    expect(ids).toContain(yes.id);
+    expect(ids).not.toContain(no.id);
+    const ids0 = (await getRooms("?bookable=0")).map((r) => r.id);
+    expect(ids0).toContain(no.id);
+    expect(ids0).not.toContain(yes.id);
+  });
+
+  it("coverUrl、hasPanorama、hasSplat 依媒體正確計算", async () => {
+    const withPhoto = await insertRoom(t.db);
+    const panoOnly = await insertRoom(t.db);
+    const splatOnly = await insertRoom(t.db);
+    const meshOnly = await insertRoom(t.db);
+    await t.db
+      .insert(roomMedia)
+      .values([
+        media(withPhoto.id, "panorama", "rooms/a/pano.jpg", 0),
+        media(withPhoto.id, "photo", "rooms/a/second.jpg", 2),
+        media(withPhoto.id, "photo", "rooms/a/first.jpg", 1),
+        media(panoOnly.id, "panorama", "rooms/b/pano.jpg", 0),
+        media(splatOnly.id, "splat", "rooms/c/model.spz", 0),
+        media(meshOnly.id, "mesh", "rooms/d/model.glb", 0),
+      ]);
+    const rooms = await getRooms();
+    const get = (id: string) => rooms.find((r) => r.id === id);
+    expect(get(withPhoto.id)).toMatchObject({
+      coverUrl: "/media/rooms/a/first.jpg",
+      hasPanorama: true,
+      hasSplat: false,
+      mediaCount: 3,
+    });
+    expect(get(panoOnly.id)).toMatchObject({
+      coverUrl: "/media/rooms/b/pano.jpg",
+      hasPanorama: true,
+      hasSplat: false,
+      mediaCount: 1,
+    });
+    expect(get(splatOnly.id)).toMatchObject({
+      coverUrl: null,
+      hasPanorama: false,
+      hasMesh: false,
+      hasSplat: true,
+      mediaCount: 1,
+    });
+    expect(get(meshOnly.id)).toMatchObject({ coverUrl: null, hasMesh: true, hasSplat: false });
+  });
 });
 
 describe("S2 教室詳細", () => {

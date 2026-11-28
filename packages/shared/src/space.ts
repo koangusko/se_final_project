@@ -193,6 +193,9 @@ export interface RoomDto {
   placement: RoomPlacement | null;
   coverUrl: string | null;
   hasPanorama: boolean;
+  /** 有 3D 格局（GLB） */
+  hasMesh: boolean;
+  /** 有高斯噴濺 3D 模型（SPZ） */
   hasSplat: boolean;
   /** 媒體總數（管理表格用） */
   mediaCount: number;
