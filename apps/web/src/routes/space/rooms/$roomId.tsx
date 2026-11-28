@@ -1,4 +1,4 @@
-/** 教室詳細（S2）：基本資料、設備、說明、照片。全景（S6）、3D（S7）、本週占用與預約（S9）之後補上。 */
+/** 教室詳細（S2、S6）：基本資料、設備、說明、照片、360 全景。3D（S7）、本週占用與預約（S9）之後補上。 */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -14,6 +14,7 @@ import {
   Section,
 } from "../../../components/ui/index.ts";
 import { ApiError } from "../../../lib/api.ts";
+import { PanoramaSection } from "../../../modules/space/PanoramaSection.tsx";
 import { PhotoGallery } from "../../../modules/space/PhotoGallery.tsx";
 import { floorLabel, floorsQuery, roomDetailQuery } from "../../../modules/space/queries.ts";
 
@@ -91,7 +92,10 @@ function RoomDetailPage() {
 
           {room.hasPanorama && (
             <Section title="360 全景">
-              <Placeholder>全景檢視器準備中。</Placeholder>
+              <PanoramaSection
+                panoramas={room.media.filter((m) => m.kind === "panorama")}
+                label={label}
+              />
             </Section>
           )}
 
