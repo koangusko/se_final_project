@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { canEditCourse } from "@class/shared/permissions";
-import { teacherLabel } from "@class/shared/scheduling";
+import { teacherLabel, type SessionDto } from "@class/shared/scheduling";
 import { formatDate, formatTimeRange, taipeiParts } from "@class/shared/time";
 import {
   Button,
@@ -19,6 +19,7 @@ import {
 import { api, unwrap } from "../../../lib/api.ts";
 import { requireApproved } from "../../../lib/auth.ts";
 import { CourseFormDialog } from "../../../modules/scheduling/CourseFormDialog.tsx";
+import { SessionFormDialog } from "../../../modules/scheduling/SessionFormDialog.tsx";
 import { courseQuery, schedulingKey } from "../../../modules/scheduling/queries.ts";
 
 export const Route = createFileRoute("/scheduling/courses/$courseId")({
@@ -34,6 +35,15 @@ function CoursePage() {
   const navigate = Route.useNavigate();
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sessionForm, setSessionForm] = useState<SessionDto | "new" | null>(null);
+  const [deletingSession, setDeletingSession] = useState<SessionDto | null>(null);
+  const removeSession = useMutation({
+    mutationFn: (id: string) => unwrap(api.scheduling.sessions[":id"].$delete({ param: { id } })),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: schedulingKey });
+      setDeletingSession(null);
+    },
+  });
   const remove = useMutation({
     mutationFn: () => unwrap(api.scheduling.courses[":id"].$delete({ param: { id: courseId } })),
     onSuccess: async () => {
@@ -90,13 +100,36 @@ function CoursePage() {
           )}
         </dl>
       </Card>
-      <Section title="上課時段">
+      <Section
+        title="上課時段"
+        actions={canEdit && <Button onClick={() => setSessionForm("new")}>新增時段</Button>}
+      >
         {sessions.length === 0 ? (
           <EmptyState title="目前沒有上課時段" />
         ) : (
           <DataTable
             rows={sessions}
             rowKey={(session) => session.id}
+            {...(canEdit
+              ? {
+                  actions: (session: SessionDto) => (
+                    <>
+                      <Button variant="secondary" onClick={() => setSessionForm(session)}>
+                        編輯時段
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          removeSession.reset();
+                          setDeletingSession(session);
+                        }}
+                      >
+                        刪除時段
+                      </Button>
+                    </>
+                  ),
+                }
+              : {})}
             columns={[
               {
                 header: "日期",
@@ -118,6 +151,29 @@ function CoursePage() {
         )}
       </Section>
       {editing && <CourseFormDialog course={course} onClose={() => setEditing(false)} />}
+      {sessionForm && (
+        <SessionFormDialog
+          courseId={courseId}
+          {...(course.preferredRoom ? { preferredRoom: course.preferredRoom.code } : {})}
+          {...(sessionForm === "new" ? {} : { session: sessionForm })}
+          onClose={() => setSessionForm(null)}
+        />
+      )}
+      {deletingSession && (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !removeSession.isPending) setDeletingSession(null);
+          }}
+          title="刪除時段？"
+          description={`${formatDate(taipeiParts(deletingSession.startsAt).date)} ${formatTimeRange(deletingSession.startsAt, deletingSession.endsAt)}`}
+          confirmLabel="刪除時段"
+          danger
+          loading={removeSession.isPending}
+          error={removeSession.error}
+          onConfirm={() => removeSession.mutate(deletingSession.id)}
+        />
+      )}
       <ConfirmDialog
         open={deleting}
         onOpenChange={(open) => {

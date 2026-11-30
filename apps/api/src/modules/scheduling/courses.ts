@@ -1,6 +1,6 @@
 import { and, asc, eq } from "drizzle-orm";
 import { canEditCourse, type Actor } from "@class/shared/permissions";
-import type { CourseDto, SessionDto } from "@class/shared/scheduling";
+import type { CourseDto } from "@class/shared/scheduling";
 import { forbidden, notFound, validationError } from "../../core/errors.ts";
 import type { Db } from "../../db/client.ts";
 import { courses, courseSessions, rooms, users } from "../../db/schema/index.ts";
@@ -75,31 +75,4 @@ export async function validateRoom(
     const message = "教室不存在或已停用";
     throw validationError(message, { [field]: message });
   }
-}
-
-export async function listCourseSessions(db: Db, course: CourseDto): Promise<SessionDto[]> {
-  const rows = await db
-    .select({
-      id: courseSessions.id,
-      courseId: courseSessions.courseId,
-      room: { id: rooms.id, code: rooms.code, name: rooms.name },
-      startsAt: courseSessions.startsAt,
-      endsAt: courseSessions.endsAt,
-      status: courseSessions.status,
-      note: courseSessions.note,
-    })
-    .from(courseSessions)
-    .leftJoin(rooms, eq(courseSessions.roomId, rooms.id))
-    .where(eq(courseSessions.courseId, course.id))
-    .orderBy(asc(courseSessions.startsAt), asc(courseSessions.id));
-  return rows.map(({ startsAt, endsAt, ...row }) =>
-    Object.assign(row, {
-      courseCode: course.code,
-      courseName: course.name,
-      teacher: course.teacher,
-      teacherName: course.teacherName,
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt.toISOString(),
-    }),
-  );
 }

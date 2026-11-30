@@ -5,23 +5,30 @@
  * 這個檔案是模組的 API 入口，已經掛在 apps/api/src/routes.ts，不需要改那裡。
  * 路由要用串接寫法（new Hono().get(...).post(...)），前端的型別才推得出來。
  */
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { CourseInput, CourseListQuery, UpdateCourseInput } from "@class/shared/scheduling";
-import { forbidden } from "../../core/errors.ts";
+import {
+  CourseInput,
+  CourseListQuery,
+  CreateSessionsInput,
+  UpdateCourseInput,
+  UpdateSessionInput,
+} from "@class/shared/scheduling";
+import { addDays, toInstant } from "@class/shared/time";
+import { forbidden, notFound } from "../../core/errors.ts";
 import { requireAction, requireApproved } from "../../core/guards.ts";
 import type { AppEnv } from "../../core/http.ts";
 import { validate } from "../../core/validate.ts";
-import { courses } from "../../db/schema/index.ts";
+import { courses, courseSessions } from "../../db/schema/index.ts";
 import {
   getCourse,
   listCourses,
-  listCourseSessions,
   requireEditableCourse,
   validateRoom,
   validateTeacher,
 } from "./courses.ts";
+import { listSessions, requireEditableSession } from "./sessions.ts";
 
 const courseParam = validate("param", z.object({ id: z.uuid() }));
 
@@ -39,7 +46,7 @@ export const schedulingRoutes = new Hono<AppEnv>()
   .get("/courses/:id", courseParam, async (c) => {
     const db = c.var.db;
     const course = await getCourse(db, c.req.valid("param").id);
-    const sessions = await listCourseSessions(db, course);
+    const sessions = await listSessions(db, eq(courseSessions.courseId, course.id));
     return c.json({ course, sessions });
   })
   .post("/courses", requireAction("course.create"), validate("json", CourseInput), async (c) => {
@@ -85,6 +92,75 @@ export const schedulingRoutes = new Hono<AppEnv>()
     await c.var.db.transaction(async (tx) => {
       await requireEditableCourse(tx, id, user);
       await tx.delete(courses).where(eq(courses.id, id));
+    });
+    return c.json({ ok: true });
+  })
+  .post("/courses/:id/sessions", courseParam, validate("json", CreateSessionsInput), async (c) => {
+    const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const user = requireApproved(c);
+    const sessions = await c.var.db.transaction(async (tx) => {
+      const course = await requireEditableCourse(tx, id, user);
+      const roomId = input.roomId === undefined ? course.preferredRoomId : input.roomId;
+      await validateRoom(tx, roomId, "roomId");
+      const rows = Array.from({ length: input.repeatWeeks }, (_, week) => {
+        const date = addDays(input.date, week * 7);
+        return {
+          courseId: id,
+          roomId,
+          startsAt: toInstant(date, input.startTime),
+          endsAt: toInstant(date, input.endTime),
+          note: input.note || null,
+        };
+      });
+      const created = await tx
+        .insert(courseSessions)
+        .values(rows)
+        .returning({ id: courseSessions.id });
+      return listSessions(
+        tx,
+        inArray(
+          courseSessions.id,
+          created.map((session) => session.id),
+        ),
+      );
+    });
+    return c.json({ sessions }, 201);
+  })
+  .patch("/sessions/:id", courseParam, validate("json", UpdateSessionInput), async (c) => {
+    const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const user = requireApproved(c);
+    const session = await c.var.db.transaction(async (tx) => {
+      const matchingSession = eq(courseSessions.id, id);
+      await requireEditableSession(tx, id, user);
+      await validateRoom(tx, input.roomId, "roomId");
+      await tx
+        .update(courseSessions)
+        .set({
+          startsAt: toInstant(input.date, input.startTime),
+          endsAt: toInstant(input.date, input.endTime),
+          roomId: input.roomId,
+          note: input.note === "" ? null : input.note,
+          updatedAt: new Date(),
+        })
+        .where(matchingSession);
+      const [updated] = await listSessions(tx, matchingSession);
+      if (!updated) throw notFound("時段");
+      return updated;
+    });
+    return c.json({ session });
+  })
+  .delete("/sessions/:id", courseParam, async (c) => {
+    const { id } = c.req.valid("param");
+    const user = requireApproved(c);
+    await c.var.db.transaction(async (tx) => {
+      await requireEditableSession(tx, id, user);
+      const [deleted] = await tx
+        .delete(courseSessions)
+        .where(eq(courseSessions.id, id))
+        .returning({ id: courseSessions.id });
+      if (!deleted) throw notFound("時段");
     });
     return c.json({ ok: true });
   });
