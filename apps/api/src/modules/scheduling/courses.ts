@@ -1,4 +1,5 @@
 import { and, asc, eq } from "drizzle-orm";
+import type { UserRef } from "@class/shared/core";
 import { canEditCourse, type Actor } from "@class/shared/permissions";
 import type { CourseDto } from "@class/shared/scheduling";
 import { forbidden, notFound, validationError } from "../../core/errors.ts";
@@ -75,4 +76,13 @@ export async function validateRoom(
     const message = "教室不存在或已停用";
     throw validationError(message, { [field]: message });
   }
+}
+
+export async function listTeachers(db: Db): Promise<UserRef[]> {
+  const rows = await db
+    .select({ id: users.id, name: users.name, lineDisplayName: users.lineDisplayName })
+    .from(users)
+    .where(and(eq(users.role, "teacher"), eq(users.status, "approved")))
+    .orderBy(asc(users.name), asc(users.lineDisplayName), asc(users.id));
+  return rows.map(({ id, name, lineDisplayName }) => ({ id, name: name ?? lineDisplayName }));
 }
