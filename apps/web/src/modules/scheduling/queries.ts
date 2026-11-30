@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { CalendarQuery } from "@class/shared/scheduling";
 import { api, unwrap } from "../../lib/api.ts";
 
 export const schedulingKey = ["scheduling"] as const;
@@ -42,6 +43,15 @@ export type CalendarFilters = {
   roomId?: string | undefined;
   teacherId?: string | undefined;
 };
+
+export function parseCalendarSearch(search: Record<string, unknown>): Partial<CalendarFilters> {
+  const { week, roomId, teacherId } = CalendarQuery.shape;
+  return {
+    week: week.optional().safeParse(search.week).data,
+    roomId: roomId.safeParse(search.roomId).data,
+    teacherId: teacherId.safeParse(search.teacherId).data,
+  };
+}
 
 export const calendarQuery = (filters: CalendarFilters) =>
   queryOptions({

@@ -566,6 +566,54 @@ describe("C6 衝突清單", () => {
 });
 
 describe("C7 拖拉調整", () => {
-  it.todo("PATCH 時段可以改日期、時間與教室");
-  it.todo("移動後造成的衝突會出現在衝突清單");
+  it("PATCH 時段可以改日期、時間與教室", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const room = await insertRoom(t.db);
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const session = await insertSession(t.db, { ...slot, courseId: course.id, roomId: null });
+    const res = await t.request(`/api/scheduling/sessions/${session.id}`, {
+      as: teacher,
+      method: "PATCH",
+      json: { date: "2027-06-08", startTime: "14:20", endTime: "15:20", roomId: room.id },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      session: {
+        id: session.id,
+        startsAt: "2027-06-08T06:20:00.000Z",
+        endsAt: "2027-06-08T07:20:00.000Z",
+        room: { id: room.id },
+      },
+    });
+  });
+
+  it("移動後造成的衝突會出現在衝突清單", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const first = await insertCourse(t.db, { createdBy: admin.id });
+    const second = await insertCourse(t.db, { createdBy: admin.id });
+    const date = "2027-06-09";
+    const a = await insertSession(t.db, { ...slot, date, courseId: first.id, roomId: room.id });
+    const b = await insertSession(t.db, {
+      date,
+      start: "10:00",
+      end: "11:00",
+      courseId: second.id,
+      roomId: room.id,
+    });
+    const url = conflictsUrl(date, "2027-06-10");
+    const before = await t.request(url, { as: admin });
+    expect(await before.json()).toEqual({ conflicts: [] });
+    const move = await t.request(`/api/scheduling/sessions/${b.id}`, {
+      as: admin,
+      method: "PATCH",
+      json: { date, startTime: "09:30", endTime: "10:30" },
+    });
+    expect(move.status).toBe(200);
+    const after = await t.request(url, { as: admin });
+    const [aId, bId] = [a.id, b.id].toSorted();
+    expect(await after.json()).toMatchObject({
+      conflicts: [{ kind: "room_course", a: { id: aId }, b: { id: bId } }],
+    });
+  });
 });

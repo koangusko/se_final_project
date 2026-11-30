@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { UserRef } from "@class/shared/core";
-import { canEditCourse, type Actor } from "@class/shared/permissions";
+import { can, canEditCourse, type Actor } from "@class/shared/permissions";
 import { teacherLabel } from "@class/shared/scheduling";
 import { formatDate, formatTimeRange, taipeiParts } from "@class/shared/time";
 import {
@@ -18,6 +18,7 @@ import {
 import { WeekGrid, WeekNav, type WeekGridEvent } from "../../components/week-grid/index.ts";
 import { activeRoomsQuery, calendarQuery, coursesQuery, type CalendarFilters } from "./queries.ts";
 import { SessionFormDialog } from "./SessionFormDialog.tsx";
+import { useMoveSession } from "./useMoveSession.ts";
 
 export function ScheduleCalendar({
   filters,
@@ -31,6 +32,7 @@ export function ScheduleCalendar({
   const rooms = useQuery(activeRoomsQuery);
   const courses = useQuery(coursesQuery());
   const calendar = useQuery(calendarQuery(filters));
+  const move = useMoveSession(me);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const selected = calendar.data?.find((session) => session.id === selectedId);
@@ -48,7 +50,9 @@ export function ScheduleCalendar({
     title: session.courseName,
     subtitle: `${session.room?.code ?? "未排教室"} · ${teacherLabel(session)}`,
     tone: session.teacher?.id === me.id ? "booking" : "course",
+    draggable: !move.isPending && canEditCourse(me, { teacherId: session.teacher?.id ?? null }),
   }));
+  const moveInView = move.variables?.filters.week === filters.week;
 
   return (
     <Section title="排課週曆">
@@ -106,6 +110,12 @@ export function ScheduleCalendar({
         </Field>
       </div>
       <InlineError error={rooms.error ?? courses.error} />
+      {moveInView && <InlineError error={move.error ?? move.data?.conflictError} />}
+      {moveInView && move.data?.warning && (
+        <p role="alert" className="rounded-lg border border-danger p-3 text-sm text-danger">
+          {move.data.warning}
+        </p>
+      )}
       {calendar.isPending && <LoadingBlock />}
       {calendar.isError && (
         <ErrorBlock error={calendar.error} onRetry={() => void calendar.refetch()} />
@@ -114,6 +124,13 @@ export function ScheduleCalendar({
         <WeekGrid
           weekStart={filters.week}
           events={events}
+          {...(can(me, "course.create")
+            ? {
+                onEventMove: (id: string, start: Date, end: Date) => {
+                  if (!move.isPending) move.mutate({ id, start, end, filters });
+                },
+              }
+            : {})}
           onEventClick={(id) => {
             setSelectedId(id);
             setEditing(false);

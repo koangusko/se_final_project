@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { todayInTaipei, weekStartOf } from "@class/shared/time";
 import {
   Button,
   ButtonLink,
@@ -13,20 +14,30 @@ import {
 } from "../../../components/ui/index.ts";
 import { requireRole } from "../../../lib/auth.ts";
 import { CourseFormDialog } from "../../../modules/scheduling/CourseFormDialog.tsx";
-import { coursesQuery, teachersQuery } from "../../../modules/scheduling/queries.ts";
+import {
+  coursesQuery,
+  parseCalendarSearch,
+  teachersQuery,
+} from "../../../modules/scheduling/queries.ts";
+import { ScheduleCalendar } from "../../../modules/scheduling/ScheduleCalendar.tsx";
 import { TeacherPicker } from "../../../modules/scheduling/TeacherPicker.tsx";
 
 export const Route = createFileRoute("/scheduling/admin/")({
   beforeLoad: requireRole(["admin"]),
+  validateSearch: parseCalendarSearch,
   component: SchedulingAdminPage,
 });
 
 function SchedulingAdminPage() {
+  const { me } = Route.useRouteContext();
+  const search = Route.useSearch();
+  const week = weekStartOf(search.week ?? todayInTaipei());
+  const navigate = Route.useNavigate();
   const courses = useQuery(coursesQuery());
   const teachers = useQuery(teachersQuery);
   const [creating, setCreating] = useState(false);
   return (
-    <>
+    <div className="space-y-8">
       <PageHeader
         title="排課管理"
         actions={
@@ -34,6 +45,11 @@ function SchedulingAdminPage() {
             衝突清單
           </ButtonLink>
         }
+      />
+      <ScheduleCalendar
+        filters={{ ...search, week }}
+        me={me}
+        onChange={(next) => void navigate({ search: next })}
       />
       <Section
         title="全部課程"
@@ -76,6 +92,6 @@ function SchedulingAdminPage() {
         )}
       </Section>
       {creating && <CourseFormDialog onClose={() => setCreating(false)} />}
-    </>
+    </div>
   );
 }
