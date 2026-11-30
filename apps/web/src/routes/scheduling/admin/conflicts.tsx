@@ -53,7 +53,7 @@ function ConflictTable({ rows }: { rows: ConflictDto[] }) {
           conflict.a.startsAt > conflict.b.startsAt ? conflict.a.startsAt : conflict.b.startsAt;
         return (
           <ButtonLink
-            to="/scheduling"
+            to="/scheduling/admin"
             variant="secondary"
             search={{
               week: weekStartOf(taipeiParts(start).date),
