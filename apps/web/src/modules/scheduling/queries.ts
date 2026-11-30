@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { CalendarQuery } from "@class/shared/scheduling";
+import { addDays } from "@class/shared/time";
 import { api, unwrap } from "../../lib/api.ts";
 
 export const schedulingKey = ["scheduling"] as const;
@@ -57,4 +58,17 @@ export const calendarQuery = (filters: CalendarFilters) =>
   queryOptions({
     queryKey: [...schedulingKey, "calendar", filters],
     queryFn: async () => (await unwrap(api.scheduling.calendar.$get({ query: filters }))).sessions,
+  });
+
+export const bookingOverlayQuery = (week: string, roomId: string | undefined) =>
+  queryOptions({
+    queryKey: [...schedulingKey, "booking-overlay", week, roomId ?? null],
+    queryFn: async () => {
+      const { occupancy } = await unwrap(
+        api.occupancy.$get({
+          query: { from: week, to: addDays(week, 7), ...(roomId ? { roomId } : {}) },
+        }),
+      );
+      return occupancy.filter((entry) => entry.source === "booking");
+    },
   });

@@ -7,6 +7,7 @@ import { formatDate, formatTimeRange, taipeiParts } from "@class/shared/time";
 import {
   Button,
   ButtonLink,
+  Checkbox,
   Dialog,
   ErrorBlock,
   Field,
@@ -16,7 +17,13 @@ import {
   Select,
 } from "../../components/ui/index.ts";
 import { WeekGrid, WeekNav, type WeekGridEvent } from "../../components/week-grid/index.ts";
-import { activeRoomsQuery, calendarQuery, coursesQuery, type CalendarFilters } from "./queries.ts";
+import {
+  activeRoomsQuery,
+  bookingOverlayQuery,
+  calendarQuery,
+  coursesQuery,
+  type CalendarFilters,
+} from "./queries.ts";
 import { SessionFormDialog } from "./SessionFormDialog.tsx";
 import { useMoveSession } from "./useMoveSession.ts";
 
@@ -35,7 +42,14 @@ export function ScheduleCalendar({
   const move = useMoveSession(me);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [showBookings, setShowBookings] = useState(false);
+  const occupancy = useQuery({
+    ...bookingOverlayQuery(filters.week, filters.roomId),
+    enabled: showBookings,
+  });
   const selected = calendar.data?.find((session) => session.id === selectedId);
+  const bookings = showBookings ? (occupancy.data ?? []) : [];
+  const selectedBooking = bookings.find((booking) => `booking:${booking.refId}` === selectedId);
   const teachers = new Map<string, UserRef>();
   for (const course of courses.data ?? []) {
     if (course.teacher) teachers.set(course.teacher.id, course.teacher);
@@ -52,6 +66,16 @@ export function ScheduleCalendar({
     tone: session.teacher?.id === me.id ? "booking" : "course",
     draggable: !move.isPending && canEditCourse(me, { teacherId: session.teacher?.id ?? null }),
   }));
+  for (const booking of bookings) {
+    events.push({
+      id: `booking:${booking.refId}`,
+      start: new Date(booking.startsAt),
+      end: new Date(booking.endsAt),
+      title: booking.label,
+      subtitle: booking.roomCode,
+      tone: "muted",
+    });
+  }
   const moveInView = move.variables?.filters.week === filters.week;
 
   return (
@@ -110,6 +134,12 @@ export function ScheduleCalendar({
         </Field>
       </div>
       <InlineError error={rooms.error ?? courses.error} />
+      <Checkbox
+        label="顯示教室借用"
+        checked={showBookings}
+        onChange={(event) => setShowBookings(event.target.checked)}
+      />
+      {showBookings && <InlineError error={occupancy.error} />}
       {moveInView && <InlineError error={move.error ?? move.data?.conflictError} />}
       {moveInView && move.data?.warning && (
         <p role="alert" className="rounded-lg border border-danger p-3 text-sm text-danger">
@@ -181,6 +211,34 @@ export function ScheduleCalendar({
                 <dd className="break-words">{selected.note}</dd>
               </div>
             )}
+          </dl>
+        </Dialog>
+      )}
+      {selectedBooking && (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setSelectedId(null);
+          }}
+          title={selectedBooking.label}
+          footer={
+            <Button variant="secondary" onClick={() => setSelectedId(null)}>
+              關閉
+            </Button>
+          }
+        >
+          <dl className="space-y-3">
+            <div>
+              <dt className="text-sm text-ink-muted">借用時間</dt>
+              <dd>
+                {formatDate(taipeiParts(selectedBooking.startsAt).date)}{" "}
+                {formatTimeRange(selectedBooking.startsAt, selectedBooking.endsAt)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm text-ink-muted">教室</dt>
+              <dd>{selectedBooking.roomCode}</dd>
+            </div>
           </dl>
         </Dialog>
       )}
