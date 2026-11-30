@@ -268,9 +268,82 @@ describe("C3 時段", () => {
 });
 
 describe("C4 排課週曆", () => {
-  it.todo("回傳該週（週一 00:00 到下週一 00:00）的 scheduled 時段，不含 cancelled");
-  it.todo("可以依 roomId、teacherId 篩選");
-  it.todo("SessionDto 含課名、教師與教室");
+  const url = "/api/scheduling/calendar?week=2027-01-06";
+
+  it("回傳該週（週一 00:00 到下週一 00:00）的 scheduled 時段，不含 cancelled", async () => {
+    const user = await t.createUser();
+    const course = await insertCourse(t.db, { createdBy: user.id });
+    const monday = await insertSession(t.db, {
+      courseId: course.id,
+      roomId: null,
+      date: "2027-01-04",
+      start: "00:00",
+      end: "01:00",
+    });
+    const sunday = await insertSession(t.db, {
+      ...slot,
+      courseId: course.id,
+      roomId: null,
+      date: "2027-01-10",
+    });
+    await insertSession(t.db, {
+      ...slot,
+      courseId: course.id,
+      roomId: null,
+      date: "2027-01-04",
+      status: "cancelled",
+    });
+    await insertSession(t.db, { ...slot, courseId: course.id, roomId: null, date: "2027-01-03" });
+    await insertSession(t.db, {
+      courseId: course.id,
+      roomId: null,
+      date: "2027-01-11",
+      start: "00:00",
+      end: "01:00",
+    });
+    const res = await t.request(url, { as: user });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sessions: [{ id: monday.id }, { id: sunday.id }] });
+  });
+
+  it("可以依 roomId、teacherId 篩選", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const other = await t.createUser({ role: "teacher" });
+    const room = await insertRoom(t.db);
+    const otherRoom = await insertRoom(t.db);
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const otherCourse = await insertCourse(t.db, { createdBy: other.id, teacherId: other.id });
+    const when = { ...slot, date: "2027-02-01" };
+    const matching = await insertSession(t.db, { ...when, courseId: course.id, roomId: room.id });
+    await insertSession(t.db, { ...when, courseId: course.id, roomId: otherRoom.id });
+    await insertSession(t.db, { ...when, courseId: otherCourse.id, roomId: room.id });
+    const res = await t.request(
+      `/api/scheduling/calendar?week=${when.date}&roomId=${room.id}&teacherId=${teacher.id}`,
+      { as: teacher },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sessions: [{ id: matching.id }] });
+  });
+
+  it("SessionDto 含課名、教師與教室", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const room = await insertRoom(t.db);
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const when = { ...slot, date: "2027-03-01" };
+    const session = await insertSession(t.db, { ...when, courseId: course.id, roomId: room.id });
+    const res = await t.request(`/api/scheduling/calendar?week=${when.date}`, { as: teacher });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      sessions: [
+        {
+          id: session.id,
+          courseName: course.name,
+          teacher: { id: teacher.id, name: teacher.name },
+          room: { id: room.id, code: room.code, name: room.name },
+        },
+      ],
+    });
+  });
 });
 
 describe("C5 指派教師", () => {
