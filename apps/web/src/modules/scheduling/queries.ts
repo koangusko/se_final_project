@@ -1,0 +1,22 @@
+import { queryOptions } from "@tanstack/react-query";
+import { api, unwrap } from "../../lib/api.ts";
+
+export const schedulingKey = ["scheduling"] as const;
+
+export const coursesQuery = (mine = false) =>
+  queryOptions({
+    queryKey: [...schedulingKey, "courses", mine],
+    queryFn: async () =>
+      (await unwrap(api.scheduling.courses.$get({ query: mine ? { mine: "1" } : {} }))).courses,
+  });
+
+export const courseQuery = (id: string) =>
+  queryOptions({
+    queryKey: [...schedulingKey, "course", id],
+    queryFn: () => unwrap(api.scheduling.courses[":id"].$get({ param: { id } })),
+  });
+
+export const bookableRoomsQuery = queryOptions({
+  queryKey: [...schedulingKey, "rooms"],
+  queryFn: async () => (await unwrap(api.rooms.$get({ query: { bookable: "1" } }))).rooms,
+});
