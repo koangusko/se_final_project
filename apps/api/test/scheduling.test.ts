@@ -2,7 +2,11 @@
  * 課程排課模組驗收測試。做任務時把對應的 it.todo 改成 it(...) 並實作，測試名稱不要改。
  * 規格：docs/modules/scheduling.md
  */
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { courseSessions } from "../src/db/schema/index.ts";
+import { insertCourse, insertRoom, insertSession } from "./fixtures.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
 let t: TestContext;
@@ -11,15 +15,158 @@ beforeAll(async () => {
 });
 afterAll(() => t?.close());
 
+const coursesUrl = "/api/scheduling/courses";
+const slot = { date: "2026-11-30", start: "09:00", end: "10:00" } as const;
+
 describe("C1 課程增刪改", () => {
-  it.todo("未登入回 401，待審核回 403");
-  it.todo("教師建立課程時 teacherId 一律是自己");
-  it.todo("一般使用者不能建立課程");
-  it.todo("管理員可以建立未指派教師的課程");
-  it.todo("mine=1 只回自己教的課，含 sessionCount");
-  it.todo("教師只能修改、刪除自己的課，改別人的回 403");
-  it.todo("教師不能把課程改成別的教師");
-  it.todo("刪除課程會一併刪除時段");
+  it("未登入回 401，待審核回 403", async () => {
+    const pending = await t.createUser({ role: "teacher", status: "pending" });
+    const url = `${coursesUrl}/${randomUUID()}`;
+    for (const request of [
+      { url: coursesUrl, method: "GET" },
+      { url, method: "GET" },
+      { url: coursesUrl, method: "POST", json: { name: "排課" } },
+      { url, method: "PATCH", json: { name: "排課" } },
+      { url, method: "DELETE" },
+    ]) {
+      expect((await t.request(request.url, request)).status).toBe(401);
+      expect((await t.request(request.url, { ...request, as: pending })).status).toBe(403);
+    }
+  });
+
+  it("教師建立課程時 teacherId 一律是自己", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const res = await t.request(coursesUrl, {
+      as: teacher,
+      json: { name: "排課", teacherId: randomUUID() },
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      course: { name: "排課", teacher: { id: teacher.id, name: teacher.name }, sessionCount: 0 },
+    });
+  });
+
+  it("一般使用者不能建立課程", async () => {
+    const user = await t.createUser();
+    expect((await t.request(coursesUrl, { as: user, json: { name: "排課" } })).status).toBe(403);
+  });
+
+  it("管理員可以建立未指派教師的課程", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const teacher = await t.createUser({ role: "teacher" });
+    const pending = await t.createUser({ role: "teacher", status: "pending" });
+    const room = await insertRoom(t.db);
+    const inactiveRoom = await insertRoom(t.db, { isActive: false });
+    const res = await t.request(coursesUrl, {
+      as: admin,
+      json: { name: "排課", preferredRoomId: room.id },
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      course: { teacher: null, preferredRoom: { id: room.id } },
+    });
+    const assigned = await t.request(coursesUrl, {
+      as: admin,
+      json: { name: "排課", teacherId: teacher.id },
+    });
+    expect(assigned.status).toBe(201);
+    expect(await assigned.json()).toMatchObject({ course: { teacher: { id: teacher.id } } });
+    for (const fields of [
+      { teacherId: admin.id },
+      { teacherId: pending.id },
+      { teacherId: randomUUID() },
+      { preferredRoomId: inactiveRoom.id },
+      { preferredRoomId: randomUUID() },
+    ]) {
+      const invalid = await t.request(coursesUrl, {
+        as: admin,
+        json: { name: "排課", ...fields },
+      });
+      expect(invalid.status).toBe(400);
+    }
+  });
+
+  it("mine=1 只回自己教的課，含 sessionCount", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const viewer = await t.createUser();
+    const own = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const other = await insertCourse(t.db, { createdBy: teacher.id });
+    const room = await insertRoom(t.db);
+    const session = await insertSession(t.db, { ...slot, courseId: own.id, roomId: room.id });
+    await insertSession(t.db, { ...slot, courseId: own.id, roomId: null, status: "cancelled" });
+    const mine = await t.request(`${coursesUrl}?mine=1`, { as: teacher });
+    expect(mine.status).toBe(200);
+    expect(await mine.json()).toMatchObject({ courses: [{ id: own.id, sessionCount: 1 }] });
+    const all = await t.request(coursesUrl, { as: viewer });
+    expect(all.status).toBe(200);
+    expect(await all.json()).toMatchObject({
+      courses: expect.arrayContaining([expect.objectContaining({ id: other.id, sessionCount: 0 })]),
+    });
+    const detail = await t.request(`${coursesUrl}/${own.id}`, { as: viewer });
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toMatchObject({
+      course: { id: own.id, sessionCount: 1 },
+      sessions: expect.arrayContaining([
+        expect.objectContaining({
+          id: session.id,
+          courseId: own.id,
+          courseName: own.name,
+          teacher: { id: teacher.id, name: teacher.name },
+          room: { id: room.id, code: room.code, name: room.name },
+          startsAt: "2026-11-30T01:00:00.000Z",
+        }),
+      ]),
+    });
+  });
+
+  it("教師只能修改、刪除自己的課，改別人的回 403", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const other = await t.createUser({ role: "teacher" });
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const course = await insertCourse(t.db, {
+      teacherId: teacher.id,
+      createdBy: teacher.id,
+      preferredRoomId: room.id,
+    });
+    const url = `${coursesUrl}/${course.id}`;
+    const patch = { method: "PATCH", json: { name: "改名" } };
+    expect((await t.request(url, { ...patch, as: other })).status).toBe(403);
+    expect((await t.request(url, { method: "DELETE", as: other })).status).toBe(403);
+    const edited = await t.request(url, { ...patch, as: teacher });
+    expect(edited.status).toBe(200);
+    expect(await edited.json()).toMatchObject({
+      course: { name: "改名", preferredRoom: { id: room.id }, teacher: { id: teacher.id } },
+    });
+    expect((await t.request(url, { ...patch, as: admin })).status).toBe(200);
+    expect((await t.request(url, { method: "DELETE", as: teacher })).status).toBe(200);
+    expect((await t.request(url, { as: teacher })).status).toBe(404);
+  });
+
+  it("教師不能把課程改成別的教師", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const other = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { teacherId: teacher.id, createdBy: teacher.id });
+    const url = `${coursesUrl}/${course.id}`;
+    for (const teacherId of [other.id, null, teacher.id]) {
+      const res = await t.request(url, { method: "PATCH", as: teacher, json: { teacherId } });
+      expect(res.status).toBe(teacherId === teacher.id ? 200 : 403);
+    }
+  });
+
+  it("刪除課程會一併刪除時段", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    await insertSession(t.db, { ...slot, courseId: course.id, roomId: null });
+    const res = await t.request(`${coursesUrl}/${course.id}`, { method: "DELETE", as: admin });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    const remaining = await t.db
+      .select()
+      .from(courseSessions)
+      .where(eq(courseSessions.courseId, course.id));
+    expect(remaining).toHaveLength(0);
+  });
 });
 
 describe("C3 時段", () => {
