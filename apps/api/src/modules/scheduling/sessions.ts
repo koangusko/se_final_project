@@ -6,7 +6,7 @@ import type { Db } from "../../db/client.ts";
 import { courses, courseSessions, rooms, users } from "../../db/schema/index.ts";
 import { requireEditableCourse } from "./courses.ts";
 
-export async function listSessions(db: Db, filter: SQL): Promise<SessionDto[]> {
+export async function listSessions(db: Db, filter: SQL | undefined): Promise<SessionDto[]> {
   const rows = await db
     .select({
       id: courseSessions.id,

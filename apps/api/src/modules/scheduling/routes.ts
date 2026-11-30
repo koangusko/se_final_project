@@ -5,17 +5,18 @@
  * 這個檔案是模組的 API 入口，已經掛在 apps/api/src/routes.ts，不需要改那裡。
  * 路由要用串接寫法（new Hono().get(...).post(...)），前端的型別才推得出來。
  */
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
+  CalendarQuery,
   CourseInput,
   CourseListQuery,
   CreateSessionsInput,
   UpdateCourseInput,
   UpdateSessionInput,
 } from "@class/shared/scheduling";
-import { addDays, toInstant } from "@class/shared/time";
+import { addDays, toInstant, weekRange, weekStartOf } from "@class/shared/time";
 import { forbidden, notFound } from "../../core/errors.ts";
 import { requireAction, requireApproved } from "../../core/guards.ts";
 import type { AppEnv } from "../../core/http.ts";
@@ -34,6 +35,21 @@ const courseParam = validate("param", z.object({ id: z.uuid() }));
 
 export const schedulingRoutes = new Hono<AppEnv>()
   .use("*", requireAction("course.view"))
+  .get("/calendar", validate("query", CalendarQuery), async (c) => {
+    const { week, roomId, teacherId } = c.req.valid("query");
+    const { start, end } = weekRange(weekStartOf(week));
+    const sessions = await listSessions(
+      c.var.db,
+      and(
+        eq(courseSessions.status, "scheduled"),
+        lt(courseSessions.startsAt, end),
+        gt(courseSessions.endsAt, start),
+        roomId ? eq(courseSessions.roomId, roomId) : undefined,
+        teacherId ? eq(courses.teacherId, teacherId) : undefined,
+      ),
+    );
+    return c.json({ sessions });
+  })
   .get("/courses", validate("query", CourseListQuery), async (c) => {
     const { mine } = c.req.valid("query");
     const user = requireApproved(c);

@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { can } from "@class/shared/permissions";
-import { ModulePlaceholder } from "../../components/ModulePlaceholder.tsx";
+import { CalendarQuery } from "@class/shared/scheduling";
+import { todayInTaipei, weekStartOf } from "@class/shared/time";
 import {
   Button,
   DataTable,
@@ -14,22 +15,38 @@ import {
 } from "../../components/ui/index.ts";
 import { requireApproved } from "../../lib/auth.ts";
 import { CourseFormDialog } from "../../modules/scheduling/CourseFormDialog.tsx";
-import { coursesQuery } from "../../modules/scheduling/queries.ts";
+import { coursesQuery, type CalendarFilters } from "../../modules/scheduling/queries.ts";
+import { ScheduleCalendar } from "../../modules/scheduling/ScheduleCalendar.tsx";
 
 export const Route = createFileRoute("/scheduling/")({
   beforeLoad: requireApproved,
+  validateSearch: (search): Partial<CalendarFilters> => {
+    const { week, roomId, teacherId } = CalendarQuery.shape;
+    return {
+      week: week.optional().safeParse(search.week).data,
+      roomId: roomId.safeParse(search.roomId).data,
+      teacherId: teacherId.safeParse(search.teacherId).data,
+    };
+  },
   component: SchedulingPage,
 });
 
 function SchedulingPage() {
   const { me } = Route.useRouteContext();
-  if (!can(me, "course.create")) {
-    return <ModulePlaceholder title="課程排課" task="docs/modules/scheduling.md" />;
-  }
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const week = weekStartOf(search.week ?? todayInTaipei());
   return (
     <>
       <PageHeader title="課程排課" />
-      <CourseList mine={me.role === "teacher"} />
+      <div className="space-y-8">
+        <ScheduleCalendar
+          filters={{ ...search, week }}
+          me={me}
+          onChange={(next) => void navigate({ search: next })}
+        />
+        {can(me, "course.create") && <CourseList mine={me.role === "teacher"} />}
+      </div>
     </>
   );
 }
