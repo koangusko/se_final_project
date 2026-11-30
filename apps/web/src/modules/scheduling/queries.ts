@@ -20,3 +20,8 @@ export const bookableRoomsQuery = queryOptions({
   queryKey: [...schedulingKey, "rooms"],
   queryFn: async () => (await unwrap(api.rooms.$get({ query: { bookable: "1" } }))).rooms,
 });
+
+export const activeRoomsQuery = queryOptions({
+  queryKey: [...schedulingKey, "active-rooms"],
+  queryFn: async () => (await unwrap(api.rooms.$get({ query: {} }))).rooms,
+});

@@ -40,6 +40,15 @@ const timeRange = (v: { startTime: string; endTime: string }) =>
   timeToMinutes(v.endTime) > timeToMinutes(v.startTime);
 
 export const SCHEDULE_STEP_MINUTES = 10;
+export const SCHEDULE_START_TIME = "07:00";
+export const SCHEDULE_END_TIME = "22:00";
+
+const withinScheduleHours = (v: { startTime: string; endTime: string }) =>
+  v.startTime >= SCHEDULE_START_TIME && v.endTime <= SCHEDULE_END_TIME;
+const hoursMessage = {
+  message: `時段必須介於 ${SCHEDULE_START_TIME} 和 ${SCHEDULE_END_TIME} 之間`,
+  path: ["startTime"],
+};
 
 const onStep = (v: { startTime: string; endTime: string }) =>
   timeToMinutes(v.startTime) % SCHEDULE_STEP_MINUTES === 0 &&
@@ -51,7 +60,7 @@ const stepMessage = {
 
 export const CreateSessionsInput = z
   .object({
-    date: DateStrSchema,
+    date: z.iso.date(),
     startTime: TimeStrSchema,
     endTime: TimeStrSchema,
     /** null 表示還沒排教室；省略時用課程的偏好教室 */
@@ -61,19 +70,21 @@ export const CreateSessionsInput = z
     note: z.string().trim().max(200).optional(),
   })
   .refine(timeRange, { message: "結束時間要晚於開始時間", path: ["endTime"] })
+  .refine(withinScheduleHours, hoursMessage)
   .refine(onStep, stepMessage);
 export type CreateSessionsInput = z.infer<typeof CreateSessionsInput>;
 
 /** 改時間（拖拉）或改教室 */
 export const UpdateSessionInput = z
   .object({
-    date: DateStrSchema,
+    date: z.iso.date(),
     startTime: TimeStrSchema,
     endTime: TimeStrSchema,
     roomId: z.uuid().nullable().optional(),
     note: z.string().trim().max(200).optional(),
   })
   .refine(timeRange, { message: "結束時間要晚於開始時間", path: ["endTime"] })
+  .refine(withinScheduleHours, hoursMessage)
   .refine(onStep, stepMessage);
 export type UpdateSessionInput = z.infer<typeof UpdateSessionInput>;
 

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { courseSessions } from "../src/db/schema/index.ts";
-import { insertCourse, insertRoom, insertSession } from "./fixtures.ts";
+import { insertBooking, insertCourse, insertRoom, insertSession } from "./fixtures.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
 let t: TestContext;
@@ -16,6 +16,7 @@ beforeAll(async () => {
 afterAll(() => t?.close());
 
 const coursesUrl = "/api/scheduling/courses";
+const sessionsUrl = (id: string) => `${coursesUrl}/${id}/sessions`;
 const slot = { date: "2026-11-30", start: "09:00", end: "10:00" } as const;
 
 describe("C1 課程增刪改", () => {
@@ -170,11 +171,100 @@ describe("C1 課程增刪改", () => {
 });
 
 describe("C3 時段", () => {
-  it.todo("建立時段時 repeatWeeks=3 產生三週同一時間的時段（台北時間正確）");
-  it.todo("roomId 省略時使用課程的希望教室");
-  it.todo("結束時間早於開始時間回 400");
-  it.todo("教師不能新增、修改、刪除別人課程的時段");
-  it.todo("建立時段不受教室占用限制（與已核准預約重疊仍可建立）");
+  const input = { date: slot.date, startTime: slot.start, endTime: slot.end };
+
+  it("建立時段時 repeatWeeks=3 產生三週同一時間的時段（台北時間正確）", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const res = await t.request(sessionsUrl(course.id), {
+      as: teacher,
+      json: { ...input, repeatWeeks: 3 },
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      sessions: ["2026-11-30", "2026-12-07", "2026-12-14"].map((date) => ({
+        courseId: course.id,
+        startsAt: `${date}T01:00:00.000Z`,
+        endsAt: `${date}T02:00:00.000Z`,
+        status: "scheduled",
+      })),
+    });
+  });
+
+  it("roomId 省略時使用課程的希望教室", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const inactive = await insertRoom(t.db, { isActive: false });
+    const course = await insertCourse(t.db, { createdBy: admin.id, preferredRoomId: room.id });
+    for (const roomId of [undefined, null]) {
+      const res = await t.request(sessionsUrl(course.id), {
+        as: admin,
+        json: { ...input, roomId },
+      });
+      expect(res.status).toBe(201);
+      expect(await res.json()).toMatchObject({
+        sessions: [{ room: roomId === null ? null : { id: room.id } }],
+      });
+    }
+    const invalid = await t.request(sessionsUrl(course.id), {
+      as: admin,
+      json: { ...input, roomId: inactive.id },
+    });
+    expect(invalid.status).toBe(400);
+  });
+
+  it("結束時間早於開始時間回 400", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    for (const fields of [
+      { endTime: "08:00" },
+      { startTime: "06:50" },
+      { endTime: "22:10" },
+      { startTime: "09:01" },
+      { date: "2026-02-30" },
+    ]) {
+      const res = await t.request(sessionsUrl(course.id), {
+        as: admin,
+        json: { ...input, ...fields },
+      });
+      expect(res.status).toBe(400);
+    }
+    expect(
+      await t.db.select().from(courseSessions).where(eq(courseSessions.courseId, course.id)),
+    ).toHaveLength(0);
+  });
+
+  it("教師不能新增、修改、刪除別人課程的時段", async () => {
+    const owner = await t.createUser({ role: "teacher" });
+    const other = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: owner.id, teacherId: owner.id });
+    const session = await insertSession(t.db, { ...slot, courseId: course.id, roomId: null });
+    const url = `/api/scheduling/sessions/${session.id}`;
+    expect((await t.request(sessionsUrl(course.id), { as: other, json: input })).status).toBe(403);
+    expect((await t.request(url, { method: "PATCH", as: other, json: input })).status).toBe(403);
+    expect((await t.request(url, { method: "DELETE", as: other })).status).toBe(403);
+    const patch = await t.request(url, {
+      method: "PATCH",
+      as: owner,
+      json: { ...input, note: "教學演練" },
+    });
+    expect(patch.status).toBe(200);
+    expect(await patch.json()).toMatchObject({ session: { id: session.id, note: "教學演練" } });
+    expect((await t.request(url, { method: "DELETE", as: owner })).status).toBe(200);
+    expect((await t.request(url, { method: "DELETE", as: owner })).status).toBe(404);
+  });
+
+  it("建立時段不受教室占用限制（與已核准預約重疊仍可建立）", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    await insertBooking(t.db, { ...slot, userId: admin.id, roomId: room.id, status: "approved" });
+    const res = await t.request(sessionsUrl(course.id), {
+      as: admin,
+      json: { ...input, roomId: room.id },
+    });
+    expect(res.status).toBe(201);
+  });
 });
 
 describe("C4 排課週曆", () => {
