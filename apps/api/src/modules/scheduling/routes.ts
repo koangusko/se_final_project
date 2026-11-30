@@ -11,18 +11,21 @@ import { z } from "zod";
 import {
   AssignTeacherInput,
   CalendarQuery,
+  CONFLICT_DEFAULT_WEEKS,
+  ConflictQuery,
   CourseInput,
   CourseListQuery,
   CreateSessionsInput,
   UpdateCourseInput,
   UpdateSessionInput,
 } from "@class/shared/scheduling";
-import { addDays, toInstant, weekRange, weekStartOf } from "@class/shared/time";
-import { forbidden, notFound } from "../../core/errors.ts";
+import { addDays, toInstant, todayInTaipei, weekRange, weekStartOf } from "@class/shared/time";
+import { forbidden, notFound, validationError } from "../../core/errors.ts";
 import { requireAction, requireApproved } from "../../core/guards.ts";
 import type { AppEnv } from "../../core/http.ts";
 import { validate } from "../../core/validate.ts";
 import { courses, courseSessions } from "../../db/schema/index.ts";
+import { listConflicts } from "./conflicts.ts";
 import {
   getCourse,
   listCourses,
@@ -37,6 +40,26 @@ const courseParam = validate("param", z.object({ id: z.uuid() }));
 
 export const schedulingRoutes = new Hono<AppEnv>()
   .use("*", requireAction("course.view"))
+  .get(
+    "/conflicts",
+    requireAction("course.viewConflicts"),
+    validate("query", ConflictQuery),
+    async (c) => {
+      const query = c.req.valid("query");
+      const from = query.from ?? todayInTaipei();
+      const to = query.to ?? addDays(from, CONFLICT_DEFAULT_WEEKS * 7);
+      if (from >= to) {
+        const message = "結束日期要晚於開始日期";
+        throw validationError(message, { to: message });
+      }
+      const conflicts = await listConflicts(
+        c.var.db,
+        toInstant(from, "00:00"),
+        toInstant(to, "00:00"),
+      );
+      return c.json({ conflicts });
+    },
+  )
   .get("/teachers", requireAction("course.manageAll"), async (c) => {
     const teachers = await listTeachers(c.var.db);
     return c.json({ teachers });

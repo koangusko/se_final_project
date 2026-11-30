@@ -17,6 +17,8 @@ afterAll(() => t?.close());
 
 const coursesUrl = "/api/scheduling/courses";
 const sessionsUrl = (id: string) => `${coursesUrl}/${id}/sessions`;
+const conflictsUrl = (from: string, to: string) =>
+  `/api/scheduling/conflicts?from=${from}&to=${to}`;
 const slot = { date: "2026-11-30", start: "09:00", end: "10:00" } as const;
 
 describe("C1 課程增刪改", () => {
@@ -422,12 +424,145 @@ describe("C5 指派教師", () => {
 });
 
 describe("C6 衝突清單", () => {
-  it.todo("同教室時段重疊列為 room_course，每組只列一次");
-  it.todo("同教師時段重疊列為 teacher");
-  it.todo("與已核准預約重疊列為 room_booking；待審核的預約不算");
-  it.todo("剛好接在一起不算衝突");
-  it.todo("cancelled 的時段不列入");
-  it.todo("非管理員回 403");
+  it("同教室時段重疊列為 room_course，每組只列一次", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const a = await insertCourse(t.db, { createdBy: admin.id });
+    const b = await insertCourse(t.db, { createdBy: admin.id });
+    const date = "2027-05-01";
+    const first = await insertSession(t.db, { ...slot, date, courseId: a.id, roomId: room.id });
+    const second = await insertSession(t.db, { ...slot, date, courseId: b.id, roomId: room.id });
+    const res = await t.request(conflictsUrl(date, "2027-05-02"), { as: admin });
+    expect(res.status).toBe(200);
+    const [aId, bId] = [first.id, second.id].toSorted();
+    expect(await res.json()).toMatchObject({
+      conflicts: [{ kind: "room_course", room: { id: room.id }, a: { id: aId }, b: { id: bId } }],
+    });
+  });
+
+  it("同教師時段重疊列為 teacher", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const teacher = await t.createUser({ role: "teacher" });
+    const room = await insertRoom(t.db);
+    const a = await insertCourse(t.db, { createdBy: admin.id, teacherId: teacher.id });
+    const b = await insertCourse(t.db, { createdBy: admin.id, teacherId: teacher.id });
+    const date = "2027-05-02";
+    await insertSession(t.db, { ...slot, date, courseId: a.id, roomId: room.id });
+    await insertSession(t.db, { ...slot, date, courseId: b.id, roomId: room.id });
+    const res = await t.request(conflictsUrl(date, "2027-05-03"), { as: admin });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      conflicts: [
+        { kind: "room_course", room: { id: room.id } },
+        { kind: "teacher", teacher: { id: teacher.id } },
+      ],
+    });
+  });
+
+  it("與已核准預約重疊列為 room_booking；待審核的預約不算", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    const room = await insertRoom(t.db);
+    const date = "2027-05-03";
+    const session = await insertSession(t.db, {
+      ...slot,
+      date,
+      courseId: course.id,
+      roomId: room.id,
+    });
+    const booking = await insertBooking(t.db, {
+      ...slot,
+      date,
+      userId: admin.id,
+      roomId: room.id,
+      status: "approved",
+    });
+    await insertBooking(t.db, {
+      ...slot,
+      date,
+      userId: admin.id,
+      roomId: room.id,
+      status: "pending",
+    });
+    const res = await t.request(conflictsUrl(date, "2027-05-04"), { as: admin });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      conflicts: [
+        {
+          kind: "room_booking",
+          room: { id: room.id },
+          a: { type: "course", id: session.id },
+          b: { type: "booking", id: booking.id, label: "已預約" },
+        },
+      ],
+    });
+  });
+
+  it("剛好接在一起不算衝突", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const room = await insertRoom(t.db);
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    const date = "2027-05-04";
+    await insertSession(t.db, { ...slot, date, courseId: course.id, roomId: room.id });
+    await insertSession(t.db, {
+      date,
+      start: "10:00",
+      end: "11:00",
+      courseId: course.id,
+      roomId: room.id,
+    });
+    await insertBooking(t.db, {
+      date,
+      start: "11:00",
+      end: "12:00",
+      userId: admin.id,
+      roomId: room.id,
+      status: "approved",
+    });
+    const res = await t.request(conflictsUrl(date, "2027-05-05"), { as: admin });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ conflicts: [] });
+  });
+
+  it("cancelled 的時段不列入", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const teacher = await t.createUser({ role: "teacher" });
+    const room = await insertRoom(t.db);
+    const course = await insertCourse(t.db, { createdBy: admin.id, teacherId: teacher.id });
+    const date = "2027-05-05";
+    await insertSession(t.db, {
+      ...slot,
+      date,
+      courseId: course.id,
+      roomId: room.id,
+      status: "cancelled",
+    });
+    await insertSession(t.db, {
+      date,
+      start: "09:00",
+      end: "09:30",
+      courseId: course.id,
+      roomId: room.id,
+    });
+    await insertBooking(t.db, {
+      date,
+      start: "09:30",
+      end: "10:00",
+      userId: admin.id,
+      roomId: room.id,
+      status: "approved",
+    });
+    const res = await t.request(conflictsUrl(date, "2027-05-06"), { as: admin });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ conflicts: [] });
+  });
+
+  it("非管理員回 403", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    expect(
+      (await t.request(conflictsUrl("2027-05-01", "2027-05-02"), { as: teacher })).status,
+    ).toBe(403);
+  });
 });
 
 describe("C7 拖拉調整", () => {

@@ -3,6 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   Button,
+  ButtonLink,
   DataTable,
   EmptyState,
   ErrorBlock,
@@ -26,7 +27,14 @@ function SchedulingAdminPage() {
   const [creating, setCreating] = useState(false);
   return (
     <>
-      <PageHeader title="排課管理" />
+      <PageHeader
+        title="排課管理"
+        actions={
+          <ButtonLink to="/scheduling/admin/conflicts" variant="secondary">
+            衝突清單
+          </ButtonLink>
+        }
+      />
       <Section
         title="全部課程"
         actions={<Button onClick={() => setCreating(true)}>新增課程</Button>}

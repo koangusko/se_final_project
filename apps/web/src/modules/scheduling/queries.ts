@@ -31,6 +31,12 @@ export const teachersQuery = queryOptions({
   queryFn: async () => (await unwrap(api.scheduling.teachers.$get())).teachers,
 });
 
+export const conflictsQuery = (range: { from?: string; to?: string } = {}) =>
+  queryOptions({
+    queryKey: [...schedulingKey, "conflicts", range],
+    queryFn: async () => (await unwrap(api.scheduling.conflicts.$get({ query: range }))).conflicts,
+  });
+
 export type CalendarFilters = {
   week: string;
   roomId?: string | undefined;
