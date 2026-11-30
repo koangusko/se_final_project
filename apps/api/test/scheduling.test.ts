@@ -347,10 +347,78 @@ describe("C4 排課週曆", () => {
 });
 
 describe("C5 指派教師", () => {
-  it.todo("管理員可以指派與取消指派教師");
-  it.todo("指派的對象必須是已核准的教師，否則回 400");
-  it.todo("teachers 只列已核准的教師");
-  it.todo("非管理員回 403");
+  const teachersUrl = "/api/scheduling/teachers";
+
+  it("管理員可以指派與取消指派教師", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const teacher = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    for (const teacherId of [teacher.id, null]) {
+      const res = await t.request(`${coursesUrl}/${course.id}/teacher`, {
+        as: admin,
+        method: "PUT",
+        json: { teacherId },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({
+        course: {
+          id: course.id,
+          teacher: teacherId ? { id: teacher.id, name: teacher.name } : null,
+        },
+      });
+      const mine = await t.request(`${coursesUrl}?mine=1`, { as: teacher });
+      expect(await mine.json()).toMatchObject({ courses: teacherId ? [{ id: course.id }] : [] });
+    }
+  });
+
+  it("指派的對象必須是已核准的教師，否則回 400", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const pending = await t.createUser({ role: "teacher", status: "pending" });
+    const user = await t.createUser();
+    const course = await insertCourse(t.db, { createdBy: admin.id });
+    for (const teacherId of [admin.id, pending.id, user.id, randomUUID()]) {
+      const res = await t.request(`${coursesUrl}/${course.id}/teacher`, {
+        as: admin,
+        method: "PUT",
+        json: { teacherId },
+      });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it("teachers 只列已核准的教師", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const teacher = await t.createUser({ role: "teacher" });
+    const pending = await t.createUser({ role: "teacher", status: "pending" });
+    const rejected = await t.createUser({ role: "teacher", status: "rejected" });
+    const user = await t.createUser();
+    const res = await t.request(teachersUrl, { as: admin });
+    expect(res.status).toBe(200);
+    const body: unknown = await res.json();
+    expect(body).toMatchObject({
+      teachers: expect.arrayContaining([{ id: teacher.id, name: teacher.name }]),
+    });
+    for (const { id } of [admin, pending, rejected, user]) {
+      expect(body).not.toMatchObject({
+        teachers: expect.arrayContaining([expect.objectContaining({ id })]),
+      });
+    }
+  });
+
+  it("非管理員回 403", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    expect((await t.request(teachersUrl, { as: teacher })).status).toBe(403);
+    expect(
+      (
+        await t.request(`${coursesUrl}/${course.id}/teacher`, {
+          as: teacher,
+          method: "PUT",
+          json: { teacherId: null },
+        })
+      ).status,
+    ).toBe(403);
+  });
 });
 
 describe("C6 衝突清單", () => {

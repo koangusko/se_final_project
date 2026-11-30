@@ -26,6 +26,11 @@ export const activeRoomsQuery = queryOptions({
   queryFn: async () => (await unwrap(api.rooms.$get({ query: {} }))).rooms,
 });
 
+export const teachersQuery = queryOptions({
+  queryKey: [...schedulingKey, "teachers"],
+  queryFn: async () => (await unwrap(api.scheduling.teachers.$get())).teachers,
+});
+
 export type CalendarFilters = {
   week: string;
   roomId?: string | undefined;

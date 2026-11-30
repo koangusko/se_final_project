@@ -9,6 +9,7 @@ import { and, eq, gt, inArray, lt } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
+  AssignTeacherInput,
   CalendarQuery,
   CourseInput,
   CourseListQuery,
@@ -25,6 +26,7 @@ import { courses, courseSessions } from "../../db/schema/index.ts";
 import {
   getCourse,
   listCourses,
+  listTeachers,
   requireEditableCourse,
   validateRoom,
   validateTeacher,
@@ -35,6 +37,31 @@ const courseParam = validate("param", z.object({ id: z.uuid() }));
 
 export const schedulingRoutes = new Hono<AppEnv>()
   .use("*", requireAction("course.view"))
+  .get("/teachers", requireAction("course.manageAll"), async (c) => {
+    const teachers = await listTeachers(c.var.db);
+    return c.json({ teachers });
+  })
+  .put(
+    "/courses/:id/teacher",
+    requireAction("course.manageAll"),
+    courseParam,
+    validate("json", AssignTeacherInput),
+    async (c) => {
+      const { id } = c.req.valid("param");
+      const { teacherId } = c.req.valid("json");
+      const user = requireApproved(c);
+      const course = await c.var.db.transaction(async (tx) => {
+        await requireEditableCourse(tx, id, user);
+        await validateTeacher(tx, teacherId);
+        await tx
+          .update(courses)
+          .set({ teacherId, updatedAt: new Date() })
+          .where(eq(courses.id, id));
+        return getCourse(tx, id);
+      });
+      return c.json({ course });
+    },
+  )
   .get("/calendar", validate("query", CalendarQuery), async (c) => {
     const { week, roomId, teacherId } = c.req.valid("query");
     const { start, end } = weekRange(weekStartOf(week));
