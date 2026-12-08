@@ -3,9 +3,9 @@
  * 規格：docs/modules/scheduling.md
  */
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { courseSessions } from "../src/db/schema/index.ts";
+import { courses, courseSessions } from "../src/db/schema/index.ts";
 import { insertBooking, insertCourse, insertRoom, insertSession } from "./fixtures.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
 
@@ -325,6 +325,41 @@ describe("C4 排課週曆", () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ sessions: [{ id: matching.id }] });
+  });
+
+  it("可以依匯入課程的教師姓名篩選（只含還沒指派帳號的課）", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const teacher = await t.createUser({ role: "teacher" });
+    const imported = await insertCourse(t.db, { createdBy: admin.id });
+    const assigned = await insertCourse(t.db, { createdBy: admin.id, teacherId: teacher.id });
+    const otherName = await insertCourse(t.db, { createdBy: admin.id });
+    const coTaught = await insertCourse(t.db, { createdBy: admin.id });
+    await t.db
+      .update(courses)
+      .set({ teacherName: "李大華,王小明" })
+      .where(eq(courses.id, coTaught.id));
+    await t.db
+      .update(courses)
+      .set({ teacherName: "王小明" })
+      .where(inArray(courses.id, [imported.id, assigned.id]));
+    await t.db.update(courses).set({ teacherName: "李大華" }).where(eq(courses.id, otherName.id));
+    const when = { ...slot, date: "2027-02-08" };
+    const matching = await insertSession(t.db, { ...when, courseId: imported.id, roomId: null });
+    const shared = await insertSession(t.db, {
+      ...when,
+      start: "13:00",
+      end: "14:00",
+      courseId: coTaught.id,
+      roomId: null,
+    });
+    await insertSession(t.db, { ...when, courseId: assigned.id, roomId: null });
+    await insertSession(t.db, { ...when, courseId: otherName.id, roomId: null });
+    const res = await t.request(
+      `/api/scheduling/calendar?week=${when.date}&teacherName=${encodeURIComponent("王小明")}`,
+      { as: admin },
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ sessions: [{ id: matching.id }, { id: shared.id }] });
   });
 
   it("SessionDto 含課名、教師與教室", async () => {

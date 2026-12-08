@@ -43,14 +43,34 @@ export type CalendarFilters = {
   week: string;
   roomId?: string | undefined;
   teacherId?: string | undefined;
+  teacherName?: string | undefined;
 };
 
-export function parseCalendarSearch(search: Record<string, unknown>): Partial<CalendarFilters> {
-  const { week, roomId, teacherId } = CalendarQuery.shape;
+/** 週曆的頁籤：教室週曆（預設）或全院總覽 */
+export type CalendarTab = "week" | "overview";
+
+export type CalendarSearch = Partial<CalendarFilters> & {
+  tab?: "overview" | undefined;
+};
+
+export function parseCalendarSearch(search: Record<string, unknown>): CalendarSearch {
+  const { week, roomId, teacherId, teacherName } = CalendarQuery.shape;
   return {
     week: week.optional().safeParse(search.week).data,
     roomId: roomId.safeParse(search.roomId).data,
     teacherId: teacherId.safeParse(search.teacherId).data,
+    teacherName: teacherName.safeParse(search.teacherName).data,
+    tab: search.tab === "overview" ? "overview" : undefined,
+  };
+}
+
+/** 只留有值的篩選條件（queryKey 與網址都不要出現 undefined 的欄位） */
+export function compactFilters(filters: CalendarFilters): CalendarFilters {
+  return {
+    week: filters.week,
+    ...(filters.roomId ? { roomId: filters.roomId } : {}),
+    ...(filters.teacherId ? { teacherId: filters.teacherId } : {}),
+    ...(filters.teacherName ? { teacherName: filters.teacherName } : {}),
   };
 }
 

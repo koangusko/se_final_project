@@ -14,6 +14,7 @@ import {
 } from "../../components/ui/index.ts";
 import { api, ApiError, unwrap } from "../../lib/api.ts";
 import { bookableRoomsQuery, schedulingKey } from "./queries.ts";
+import { roomLabel } from "./roomLabel.ts";
 
 export function CourseFormDialog({ course, onClose }: { course?: CourseDto; onClose: () => void }) {
   const qc = useQueryClient();
@@ -108,7 +109,7 @@ export function CourseFormDialog({ course, onClose }: { course?: CourseDto; onCl
                 )}
               {rooms.data?.map((room) => (
                 <option key={room.id} value={room.id}>
-                  {room.code} {room.name}
+                  {roomLabel(room)}
                 </option>
               ))}
             </Select>

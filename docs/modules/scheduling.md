@@ -41,20 +41,20 @@
 
 全部掛在 `/api/scheduling`，所有端點都至少要 `course.view`（已登入且核准）。DTO 在 `packages/shared/src/scheduling.ts`。
 
-| 方法與路徑                            | 權限                          | 說明                                                                             | 任務   |
-| ------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------- | ------ |
-| `GET /courses?mine=1`                 | `course.view`                 | `{ courses: CourseDto[] }`。`mine=1` 只回自己教的課；管理員不帶參數看全部        | C1     |
-| `GET /courses/:id`                    | `course.view`                 | `{ course: CourseDto, sessions: SessionDto[] }`                                  | C1     |
-| `POST /courses`                       | `course.create`               | body `CourseInput` → 201。教師建立時 `teacherId` 強制為自己，管理員可指定或留空  | C1     |
-| `PATCH /courses/:id`                  | `canEditCourse`               | 改課名、課號、希望的教室、說明。教師不能改 `teacherId`                           | C1     |
-| `DELETE /courses/:id`                 | `canEditCourse`               | 連同時段一起刪 → `{ ok: true }`                                                  | C1     |
-| `PUT /courses/:id/teacher`            | `course.manageAll`            | body `AssignTeacherInput`                                                        | C5     |
-| `GET /teachers`                       | `course.manageAll`            | `{ teachers: UserRef[] }`：已核准的教師（給指派下拉選單用）                      | C5     |
-| `POST /courses/:id/sessions`          | `canEditCourse`               | body `CreateSessionsInput` → 201 `{ sessions }`；`roomId` 省略時用課程的希望教室 | C3     |
-| `PATCH /sessions/:id`                 | `canEditCourse`（看所屬課程） | body `UpdateSessionInput`；拖拉也用這個                                          | C3、C7 |
-| `DELETE /sessions/:id`                | `canEditCourse`               |                                                                                  | C3     |
-| `GET /calendar?week&roomId&teacherId` | `course.view`                 | `{ sessions: SessionDto[] }`：該週（週一起 7 天）所有 `scheduled` 時段           | C4     |
-| `GET /conflicts?from&to`              | `course.viewConflicts`        | `{ conflicts: ConflictDto[] }`，見 C6                                            | C6     |
+| 方法與路徑                                        | 權限                          | 說明                                                                                                                                     | 任務   |
+| ------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `GET /courses?mine=1`                             | `course.view`                 | `{ courses: CourseDto[] }`。`mine=1` 只回自己教的課；管理員不帶參數看全部                                                                | C1     |
+| `GET /courses/:id`                                | `course.view`                 | `{ course: CourseDto, sessions: SessionDto[] }`                                                                                          | C1     |
+| `POST /courses`                                   | `course.create`               | body `CourseInput` → 201。教師建立時 `teacherId` 強制為自己，管理員可指定或留空                                                          | C1     |
+| `PATCH /courses/:id`                              | `canEditCourse`               | 改課名、課號、希望的教室、說明。教師不能改 `teacherId`                                                                                   | C1     |
+| `DELETE /courses/:id`                             | `canEditCourse`               | 連同時段一起刪 → `{ ok: true }`                                                                                                          | C1     |
+| `PUT /courses/:id/teacher`                        | `course.manageAll`            | body `AssignTeacherInput`                                                                                                                | C5     |
+| `GET /teachers`                                   | `course.manageAll`            | `{ teachers: UserRef[] }`：已核准的教師（給指派下拉選單用）                                                                              | C5     |
+| `POST /courses/:id/sessions`                      | `canEditCourse`               | body `CreateSessionsInput` → 201 `{ sessions }`；`roomId` 省略時用課程的希望教室                                                         | C3     |
+| `PATCH /sessions/:id`                             | `canEditCourse`（看所屬課程） | body `UpdateSessionInput`；拖拉也用這個                                                                                                  | C3、C7 |
+| `DELETE /sessions/:id`                            | `canEditCourse`               |                                                                                                                                          | C3     |
+| `GET /calendar?week&roomId&teacherId&teacherName` | `course.view`                 | `{ sessions: SessionDto[] }`：該週（週一起 7 天）所有 `scheduled` 時段；`teacherName` 比對未指派帳號的匯入課程（合授課符合其中一位即可） | C4     |
+| `GET /conflicts?from&to`                          | `course.viewConflicts`        | `{ conflicts: ConflictDto[] }`，見 C6                                                                                                    | C6     |
 
 權限判斷用 shared 的 `canEditCourse(actor, course)`，沒權限回 403 `FORBIDDEN`。
 課程時段**不受預約限制**（課程優先），建立和移動時段都不用檢查占用。
@@ -84,7 +84,7 @@
 
 手機（見 `AGENTS.md`「手機與電腦一樣重要」）：
 
-- 週曆用 `WeekGrid`，手機上會自動變成單日檢視。篩選列在手機上收成一列下拉選單。
+- 週曆用 `WeekGrid`，手機上也一次顯示整週，方塊只顯示課名。篩選列在手機上是兩個並排的下拉選單。
 - 課程清單、衝突清單用 `DataTable`（手機變卡片）。
 - 拖拉：手機上長按後只能在同一天內上下移動。時段詳細的 Dialog 一定要有「編輯時間」，可以改日期。
 
@@ -121,10 +121,16 @@
 ### C4 排課週曆（P1）
 
 - `GET /calendar?week=YYYY-MM-DD`（週一）。範圍用 `weekRange(week)`。
-- `/scheduling` 用 `WeekGrid` 與 `WeekNav` 顯示：
+- `/scheduling` 用 `WeekGrid`（`scale="periods"`，每列一節 A–M）顯示，`WeekNav` 與 `WeekLegend` 放在 `header`：
   - 事件標題是課名，副標是教室代碼與教師。
-  - `tone: "course"`；自己的課用 `tone: "booking"` 區分顏色也可以。
+  - `tone: "course"`、`color: courseColor(courseId)`（一門一色）；同一間教室時間重疊的時段用 `tone: "conflict"`。
+  - 週曆上方三個數字方塊：本週堂數、教室使用率（選了教室時，週一到週五 A–M 共 65 節被占用的比例；沒選教室時顯示被占用的節數）、時段重疊。
 - 篩選列：教室、教師（下拉）。篩選條件放在網址 search params（`validateSearch`），重新整理不會遺失。
+  - 教師選單列出有帳號的教師，加上匯入課程的教師姓名（合授課拆開，每位一項，用 `teacherName` 篩選）。
+  - 教室與教師都沒選時不顯示全部課程：教師看自己的課，其他人看本週課最多的教室，篩選列下方說明目前顯示什麼。
+  - 選了教師時，教室可以選「全部教室」。
+- 頁籤（網址 `tab`）：「教室週曆」（預設）與「全院總覽」。
+  - 全院總覽：上方選一天，每列一間教室、橫軸是 07:00–22:00，課程用課程色，同教室重疊的時段以紅框上下分層。點教室代碼切到該教室的週曆，點時段打開詳細資訊。
 - 點時段打開詳細資訊（Dialog），有權限的人看到「編輯」。
 - 驗收：C4 區塊。
 

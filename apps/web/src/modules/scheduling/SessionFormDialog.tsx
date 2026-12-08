@@ -21,6 +21,7 @@ import {
 } from "../../components/ui/index.ts";
 import { api, ApiError, unwrap } from "../../lib/api.ts";
 import { activeRoomsQuery, schedulingKey } from "./queries.ts";
+import { roomLabel } from "./roomLabel.ts";
 
 export function SessionFormDialog({
   courseId,
@@ -174,7 +175,7 @@ export function SessionFormDialog({
               )}
               {rooms.data?.map((room) => (
                 <option key={room.id} value={room.id}>
-                  {room.code} {room.name}
+                  {roomLabel(room)}
                 </option>
               ))}
             </Select>

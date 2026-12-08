@@ -9,7 +9,6 @@ import {
   EmptyState,
   ErrorBlock,
   LoadingBlock,
-  PageHeader,
   Section,
 } from "../../components/ui/index.ts";
 import { requireApproved } from "../../lib/auth.ts";
@@ -30,10 +29,9 @@ function SchedulingPage() {
   const week = weekStartOf(search.week ?? todayInTaipei());
   return (
     <>
-      <PageHeader title="課程排課" />
-      <div className="space-y-8">
+      <div className="space-y-6">
         <ScheduleCalendar
-          filters={{ ...search, week }}
+          search={{ ...search, week }}
           me={me}
           onChange={(next) => void navigate({ search: next })}
         />
@@ -66,7 +64,7 @@ function CourseList({ mine }: { mine: boolean }) {
               mobile: "title",
               cell: (course) => (
                 <Link
-                  className="inline-flex min-h-11 items-center break-all font-medium text-accent underline underline-offset-2 md:min-h-0"
+                  className="inline-flex min-h-11 items-center font-bold break-all hover:underline md:min-h-0"
                   to="/scheduling/courses/$courseId"
                   params={{ courseId: course.id }}
                 >

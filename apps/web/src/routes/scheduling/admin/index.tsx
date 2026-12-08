@@ -9,7 +9,6 @@ import {
   EmptyState,
   ErrorBlock,
   LoadingBlock,
-  PageHeader,
   Section,
 } from "../../../components/ui/index.ts";
 import { requireRole } from "../../../lib/auth.ts";
@@ -37,17 +36,15 @@ function SchedulingAdminPage() {
   const teachers = useQuery(teachersQuery);
   const [creating, setCreating] = useState(false);
   return (
-    <div className="space-y-8">
-      <PageHeader
+    <div className="space-y-6">
+      <ScheduleCalendar
         title="排課管理"
         actions={
-          <ButtonLink to="/scheduling/admin/conflicts" variant="secondary">
+          <ButtonLink to="/scheduling/admin/conflicts" variant="secondary" size="sm">
             衝突清單
           </ButtonLink>
         }
-      />
-      <ScheduleCalendar
-        filters={{ ...search, week }}
+        search={{ ...search, week }}
         me={me}
         onChange={(next) => void navigate({ search: next })}
       />
@@ -73,7 +70,7 @@ function SchedulingAdminPage() {
                 mobile: "title",
                 cell: (course) => (
                   <Link
-                    className="inline-flex min-h-11 items-center break-all font-medium text-accent underline underline-offset-2 md:min-h-0"
+                    className="inline-flex min-h-11 items-center font-bold break-all hover:underline md:min-h-0"
                     to="/scheduling/courses/$courseId"
                     params={{ courseId: course.id }}
                   >

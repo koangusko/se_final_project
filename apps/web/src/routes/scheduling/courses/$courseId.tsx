@@ -18,9 +18,12 @@ import {
 } from "../../../components/ui/index.ts";
 import { api, unwrap } from "../../../lib/api.ts";
 import { requireApproved } from "../../../lib/auth.ts";
+import { useNow } from "../../../lib/use-now.ts";
 import { CourseFormDialog } from "../../../modules/scheduling/CourseFormDialog.tsx";
 import { SessionFormDialog } from "../../../modules/scheduling/SessionFormDialog.tsx";
 import { courseQuery, schedulingKey } from "../../../modules/scheduling/queries.ts";
+
+const UPCOMING_LIMIT = 6;
 
 export const Route = createFileRoute("/scheduling/courses/$courseId")({
   beforeLoad: requireApproved,
@@ -37,6 +40,8 @@ function CoursePage() {
   const [deleting, setDeleting] = useState(false);
   const [sessionForm, setSessionForm] = useState<SessionDto | "new" | null>(null);
   const [deletingSession, setDeletingSession] = useState<SessionDto | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const now = useNow();
   const removeSession = useMutation({
     mutationFn: (id: string) => unwrap(api.scheduling.sessions[":id"].$delete({ param: { id } })),
     onSuccess: async () => {
@@ -56,9 +61,13 @@ function CoursePage() {
   if (query.isError) return <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />;
   const { course, sessions } = query.data;
   const canEdit = canEditCourse(me, { teacherId: course.teacher?.id ?? null });
+  // 預設只列接下來的幾個時段，時段多（一學期十幾二十週）時頁面才不會太長
+  const upcoming = sessions.filter((s) => new Date(s.endsAt) > now);
+  const shown = showAll ? sessions : upcoming.slice(0, UPCOMING_LIMIT);
+  const hidden = sessions.length - shown.length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title={course.name}
         description={course.code ?? undefined}
@@ -70,7 +79,8 @@ function CoursePage() {
             {canEdit && <Button onClick={() => setEditing(true)}>編輯課程</Button>}
             {canEdit && (
               <Button
-                variant="danger"
+                variant="ghost"
+                className="text-danger!"
                 onClick={() => {
                   remove.reset();
                   setDeleting(true);
@@ -101,14 +111,16 @@ function CoursePage() {
         </dl>
       </Card>
       <Section
-        title="上課時段"
+        title={`上課時段（共 ${sessions.length} 個）`}
         actions={canEdit && <Button onClick={() => setSessionForm("new")}>新增時段</Button>}
       >
         {sessions.length === 0 ? (
           <EmptyState title="目前沒有上課時段" />
+        ) : shown.length === 0 ? (
+          <EmptyState title="接下來沒有上課時段" />
         ) : (
           <DataTable
-            rows={sessions}
+            rows={shown}
             rowKey={(session) => session.id}
             {...(canEdit
               ? {
@@ -148,6 +160,11 @@ function CoursePage() {
               },
             ]}
           />
+        )}
+        {(hidden > 0 || showAll) && (
+          <Button variant="ghost" className="mt-2 w-full" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? "只看接下來的時段" : `顯示全部 ${sessions.length} 個時段（含已上過的）`}
+          </Button>
         )}
       </Section>
       {editing && <CourseFormDialog course={course} onClose={() => setEditing(false)} />}
