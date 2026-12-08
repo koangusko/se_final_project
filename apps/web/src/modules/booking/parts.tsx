@@ -11,14 +11,14 @@ import { Badge } from "../../components/ui/index.ts";
 
 const STATUS_TONE: Record<
   BookingStatus,
-  "warning" | "success" | "danger" | "neutral" | "info" | "accent"
+  "warning" | "success" | "danger" | "neutral" | "info" | "teal"
 > = {
   pending: "warning",
   approved: "success",
   rejected: "danger",
   cancelled: "neutral",
   checked_out: "info",
-  returned: "accent",
+  returned: "teal",
 };
 
 export function BookingStatusBadge({ status }: { status: BookingStatus }) {
@@ -50,22 +50,34 @@ const ACTION_LABELS: Record<BookingEventAction, string> = {
   returned: "歸還",
 };
 
-export function EventTimeline({ events }: { events: BookingEventDto[] }) {
+export function EventTimeline({
+  events,
+  pending = false,
+}: {
+  events: BookingEventDto[];
+  /** 還在等審核時，最後加一個「等待管理員審核」 */
+  pending?: boolean;
+}) {
   return (
-    <ol className="space-y-3">
+    <ol className="space-y-4">
       {events.map((e) => (
         <li key={e.id} className="flex gap-3">
-          <span className="mt-1.5 size-2 shrink-0 rounded-full bg-accent" />
+          <span className="mt-1 size-2.5 shrink-0 rounded-full bg-accent" />
           <div className="min-w-0 text-sm">
-            <div className="flex flex-wrap gap-x-2">
-              <span className="font-medium">{ACTION_LABELS[e.action]}</span>
-              <span className="text-ink-muted">{e.actor.name}</span>
-              <span className="text-ink-muted">{formatDateTime(e.at)}</span>
-            </div>
-            {e.note && <div className="mt-0.5 break-words text-ink-muted">{e.note}</div>}
+            <p className="font-bold">{ACTION_LABELS[e.action]}</p>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              {formatDateTime(e.at)} · {e.actor.name}
+            </p>
+            {e.note && <p className="mt-1 break-words text-ink-muted">{e.note}</p>}
           </div>
         </li>
       ))}
+      {pending && (
+        <li className="flex gap-3">
+          <span className="mt-1 size-2.5 shrink-0 rounded-full bg-highlight ring-4 ring-highlight-soft" />
+          <p className="text-sm font-bold">等待管理員審核</p>
+        </li>
+      )}
     </ol>
   );
 }

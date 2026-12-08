@@ -24,37 +24,39 @@ export function TabBar<T extends string>({
   label: string;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="mb-4 flex gap-1 overflow-x-auto pb-1">
-      {tabs.map((t) => {
-        const selected = t.value === value;
-        return (
-          <button
-            key={t.value}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            onClick={() => onChange(t.value)}
-            className={cn(
-              "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm whitespace-nowrap sm:min-h-9",
-              selected
-                ? "bg-accent-soft font-medium text-accent"
-                : "text-ink-muted hover:bg-surface-muted",
-            )}
-          >
-            {t.label}
-            {t.count ? (
-              <span
-                className={cn(
-                  "rounded-full px-1.5 text-xs",
-                  selected ? "bg-accent text-accent-ink" : "bg-surface-muted",
-                )}
-              >
-                {t.count}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
+    <div className="mb-3 w-fit max-w-full overflow-x-auto rounded-full bg-surface p-1 [scrollbar-width:none]">
+      <div role="tablist" aria-label={label} className="flex gap-0.5">
+        {tabs.map((t) => {
+          const selected = t.value === value;
+          return (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => onChange(t.value)}
+              className={cn(
+                "inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
+                selected ? "bg-accent text-accent-ink" : "text-ink-muted hover:text-ink",
+              )}
+            >
+              {t.label}
+              {t.count ? (
+                <span
+                  className={cn(
+                    "grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold tabular",
+                    selected
+                      ? "bg-highlight text-highlight-ink"
+                      : "bg-surface-muted text-ink-muted",
+                  )}
+                >
+                  {t.count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

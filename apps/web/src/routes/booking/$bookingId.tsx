@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 import { canCancelBooking } from "@class/shared/permissions";
-import { formatDateTime } from "@class/shared/time";
+import { formatDate, formatDateTime, formatTimeRange, taipeiParts } from "@class/shared/time";
 import {
   Button,
   ButtonLink,
@@ -67,7 +67,7 @@ function BookingDetailPage() {
   const canCancel = me !== null && canCancelBooking(me, { userId: b.user.id, status: b.status });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title={roomLabel(b.room)}
         description={bookingWhen(b)}
@@ -83,47 +83,59 @@ function BookingDetailPage() {
           )
         }
       />
-      <div className="grid gap-4 md:grid-cols-[3fr_2fr] md:items-start">
-        <Card>
-          <div className="mb-4 flex items-center gap-2">
-            <BookingStatusBadge status={b.status} />
-            {b.status === "pending" && (
-              <span className="text-sm text-ink-muted">等待管理員審核</span>
-            )}
-          </div>
-          <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 text-sm">
-            <Row label="借用人">{b.user.name}</Row>
-            <Row label="用途">{b.purpose}</Row>
-            <Row label="人數">{b.attendeeCount ?? "—"}</Row>
-            <Row label="借用物品">{itemsText(b)}</Row>
-            <Row label="申請時間">{formatDateTime(b.createdAt)}</Row>
-            {b.reviewedAt && <Row label="審核時間">{formatDateTime(b.reviewedAt)}</Row>}
-            {b.reviewNote && <Row label="審核意見">{b.reviewNote}</Row>}
-            {b.checkedOutAt && <Row label="借出時間">{formatDateTime(b.checkedOutAt)}</Row>}
-            {b.returnedAt && <Row label="歸還時間">{formatDateTime(b.returnedAt)}</Row>}
-          </dl>
-        </Card>
-        <Card>
-          <h2 className="mb-3 font-medium">歷程</h2>
-          <EventTimeline events={b.events} />
+      <div className="grid gap-3 md:grid-cols-[3fr_2fr] md:items-start">
+        <div className="rounded-card bg-accent p-5 text-accent-ink sm:p-6 md:col-start-2 md:row-start-1">
+          <p className="text-xs font-semibold opacity-75">借用時段</p>
+          <p className="mt-1 text-3xl font-extrabold tracking-[-0.03em] tabular">
+            {formatTimeRange(b.startsAt, b.endsAt)}
+          </p>
+          <p className="mt-1 text-sm font-semibold opacity-85">
+            {formatDate(taipeiParts(b.startsAt).date)}
+          </p>
+        </div>
+        <div className="space-y-3 md:col-start-1 md:row-span-2 md:row-start-1">
+          <Card>
+            <div className="mb-4 flex items-center gap-2">
+              <BookingStatusBadge status={b.status} />
+              {b.status === "pending" && (
+                <span className="text-sm text-ink-muted">等待管理員審核</span>
+              )}
+            </div>
+            <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 text-sm [&_dd]:font-semibold">
+              <Row label="借用人">{b.user.name}</Row>
+              <Row label="用途">{b.purpose}</Row>
+              <Row label="人數">{b.attendeeCount ?? "—"}</Row>
+              <Row label="借用物品">{itemsText(b)}</Row>
+              <Row label="申請時間">{formatDateTime(b.createdAt)}</Row>
+              {b.reviewedAt && <Row label="審核時間">{formatDateTime(b.reviewedAt)}</Row>}
+              {b.reviewNote && <Row label="審核意見">{b.reviewNote}</Row>}
+              {b.checkedOutAt && <Row label="借出時間">{formatDateTime(b.checkedOutAt)}</Row>}
+              {b.returnedAt && <Row label="歸還時間">{formatDateTime(b.returnedAt)}</Row>}
+            </dl>
+          </Card>
+          {canCancel && (
+            <div className="flex flex-col gap-3 rounded-card bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <p className="text-sm text-ink-muted">
+                {isMine ? "不需要這個時段了？可以取消預約。" : "取消後借用人會在紀錄裡看到。"}
+              </p>
+              <Button
+                variant="secondary"
+                className="text-danger!"
+                onClick={() => {
+                  cancel.reset();
+                  setConfirming(true);
+                }}
+              >
+                取消預約
+              </Button>
+            </div>
+          )}
+        </div>
+        <Card className="md:col-start-2">
+          <h2 className="mb-4 text-lg font-extrabold">歷程</h2>
+          <EventTimeline events={b.events} pending={b.status === "pending"} />
         </Card>
       </div>
-      {canCancel && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-ink-muted">
-            {isMine ? "不需要這個時段了？可以取消預約。" : "取消後借用人會在紀錄裡看到。"}
-          </p>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              cancel.reset();
-              setConfirming(true);
-            }}
-          >
-            取消預約
-          </Button>
-        </div>
-      )}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
