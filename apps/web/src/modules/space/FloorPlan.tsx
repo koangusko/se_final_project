@@ -94,23 +94,46 @@ export function FloorPlan({
               onPointerLeave={() => onHighlight?.(null)}
             >
               <title>{`${r.code} ${r.name}`}</title>
-              <rect
-                x={p.x}
-                y={p.y}
-                width={p.w}
-                height={p.h}
-                rx={Math.min(p.w, p.h) * 0.06}
-                strokeWidth={active ? 4 : 1.5}
-                vectorEffect="non-scaling-stroke"
-                className={cn(roomRectClass(r), active && "fill-accent/40 stroke-accent")}
-              />
-              <RoomLabel code={r.code} p={p} />
+              {imageUrl ? (
+                // 平面圖本身已經畫了教室與名稱：只畫細框當點擊範圍，不蓋住圖
+                <rect
+                  x={p.x}
+                  y={p.y}
+                  width={p.w}
+                  height={p.h}
+                  rx={Math.min(p.w, p.h) * 0.06}
+                  strokeWidth={active ? 3 : 1.5}
+                  vectorEffect="non-scaling-stroke"
+                  className={cn(
+                    "fill-transparent stroke-accent/50",
+                    active && "fill-accent/10 stroke-accent",
+                  )}
+                />
+              ) : (
+                <>
+                  <rect
+                    x={p.x}
+                    y={p.y}
+                    width={p.w}
+                    height={p.h}
+                    rx={Math.min(p.w, p.h) * 0.06}
+                    strokeWidth={active ? 4 : 1.5}
+                    vectorEffect="non-scaling-stroke"
+                    className={cn(roomRectClass(r), active && "fill-accent/40 stroke-accent")}
+                  />
+                  <RoomLabel code={r.code} p={p} />
+                </>
+              )}
             </g>
           );
         })}
       </PlanCanvas>
       <div className="px-2 pb-1">
-        <PlanLegend />
+        {imageUrl ? (
+          <p className="text-xs text-ink-muted">點框起來的空間可以看教室資料與借用狀況。</p>
+        ) : (
+          <PlanLegend />
+        )}
         {placed.length === 0 && (
           <p className="mt-1 text-sm text-ink-muted">這層的教室位置還沒標到平面圖上。</p>
         )}
