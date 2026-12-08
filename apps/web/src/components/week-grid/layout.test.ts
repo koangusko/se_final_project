@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toInstant } from "@class/shared/time";
-import { movedInterval, placeEvents } from "./layout.ts";
+import { collapseCrowded, hourScale, movedInterval, periodScale, placeEvents } from "./layout.ts";
 
 const ev = (id: string, date: string, s: string, e: string) => ({
   id,
@@ -62,5 +62,63 @@ describe("movedInterval", () => {
       1320,
     );
     expect(r.end.toISOString()).toBe(toInstant("2026-11-23", "22:00").toISOString());
+  });
+});
+
+const crowded = (n: number) =>
+  placeEvents(
+    [
+      ...Array.from({ length: n }, (_, i) => ev(`m${i}`, "2026-11-23", "09:00", "12:00")),
+      ev("lone", "2026-11-23", "14:00", "15:00"),
+      ev("tue", "2026-11-24", "09:00", "10:00"),
+    ],
+    "2026-11-23",
+    420,
+    1320,
+  );
+
+describe("collapseCrowded", () => {
+  it("重疊欄數不超過上限時不收", () => {
+    const { events, groups } = collapseCrowded(crowded(3), 3);
+    expect(groups).toEqual([]);
+    expect(events).toHaveLength(5);
+  });
+
+  it("超過上限的那組收成一塊，同一天其他時段不受影響", () => {
+    const { events, groups } = collapseCrowded(crowded(5), 3);
+    expect(events.map((p) => p.event.id).toSorted()).toEqual(["lone", "tue"]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({ dayIndex: 0, startMinute: 540, endMinute: 720 });
+    expect(groups[0]?.events).toHaveLength(5);
+  });
+});
+
+describe("hourScale", () => {
+  it("每小時一列，分鐘與高度等比例", () => {
+    const s = hourScale(8 * 60, 21 * 60, 48);
+    expect(s.rows).toHaveLength(13);
+    expect(s.height).toBe(13 * 48);
+    expect(s.y(9 * 60 + 30)).toBe(72);
+    expect(s.minuteAt(72)).toBe(9 * 60 + 30);
+  });
+});
+
+describe("periodScale", () => {
+  const s = periodScale(50, 4);
+  it("A–M 加午休共 14 列，午休比較矮", () => {
+    expect(s.rows.map((r) => r.key).join("")).toBe("ABCDZEFGHIJKLM");
+    expect(s.rows.find((r) => r.key === "Z")?.minor).toBe(true);
+    expect(s.rows[4]!.height).toBeLessThan(50);
+  });
+  it("09:10–12:00 從 B 列開頭蓋到 D 列", () => {
+    const b = s.rows[1]!;
+    const d = s.rows[3]!;
+    expect(s.y(9 * 60 + 10)).toBe(b.top);
+    expect(s.y(12 * 60)).toBeGreaterThan(d.top);
+    expect(s.y(12 * 60)).toBeLessThan(d.top + d.height);
+  });
+  it("點在列與列的空隙算下一節的開始", () => {
+    const c = s.rows[2]!;
+    expect(s.minuteAt(c.top - 2)).toBe(10 * 60 + 10);
   });
 });
