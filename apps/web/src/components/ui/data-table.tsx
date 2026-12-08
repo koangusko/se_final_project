@@ -48,12 +48,12 @@ export function DataTable<T>({
 
   return (
     <>
-      <div className="hidden overflow-x-auto rounded-card border border-line bg-surface md:block">
+      <div className="hidden overflow-x-auto rounded-card bg-surface p-2 md:block">
         <table className="w-full text-left text-sm">
-          <thead className="bg-surface-muted text-ink-muted">
-            <tr className="border-b border-line">
+          <thead className="text-ink-muted">
+            <tr className="bg-surface-muted [&>th:first-child]:rounded-l-xl [&>th:last-child]:rounded-r-xl">
               {columns.map((c) => (
-                <th key={c.header} className="px-4 py-2.5 font-medium whitespace-nowrap">
+                <th key={c.header} className="px-4 py-2.5 text-xs font-semibold whitespace-nowrap">
                   {c.header}
                 </th>
               ))}
@@ -71,11 +71,11 @@ export function DataTable<T>({
                 onClick={onRowClick ? () => onRowClick(row) : undefined}
                 className={cn(
                   "border-b border-line last:border-0",
-                  onRowClick && "cursor-pointer hover:bg-surface-muted/60",
+                  onRowClick && "cursor-pointer hover:bg-surface-muted/70",
                 )}
               >
                 {columns.map((c) => (
-                  <td key={c.header} className={cn("px-4 py-3", c.className)}>
+                  <td key={c.header} className={cn("px-4 py-3.5", c.className)}>
                     {c.cell(row)}
                   </td>
                 ))}
@@ -94,7 +94,7 @@ export function DataTable<T>({
 
       <ul className="space-y-2 md:hidden">
         {rows.map((row) => (
-          <li key={rowKey(row)} className="rounded-card border border-line bg-surface">
+          <li key={rowKey(row)} className="rounded-card bg-surface">
             {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 卡片內的連結或按鈕才是主要操作 */}
             <div
               className={cn("space-y-1.5 p-4", onRowClick && "cursor-pointer")}
@@ -103,7 +103,7 @@ export function DataTable<T>({
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   {title.map((c) => (
-                    <div key={c.header} className="font-medium">
+                    <div key={c.header} className="font-bold">
                       {c.cell(row)}
                     </div>
                   ))}
@@ -133,7 +133,7 @@ export function DataTable<T>({
               )}
             </div>
             {actions && (
-              <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-2.5">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3">
                 {actions(row)}
               </div>
             )}

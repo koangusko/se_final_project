@@ -16,6 +16,7 @@ import {
 } from "../../../components/ui/index.ts";
 import { ApiError } from "../../../lib/api.ts";
 import { RoomOccupancy } from "../../../modules/space/RoomOccupancy.tsx";
+import { roomTitle } from "../../../modules/space/roomName.ts";
 import { ThreeDSection } from "../../../modules/space/ThreeDSection.tsx";
 import { PanoramaSection } from "../../../modules/space/PanoramaSection.tsx";
 import { PhotoGallery } from "../../../modules/space/PhotoGallery.tsx";
@@ -56,16 +57,18 @@ function RoomDetailPage() {
   const room = detail.data;
   const floor = floors.data?.find((f) => f.id === room.floorId);
   const photos = room.media.filter((m) => m.kind === "photo");
-  const label = `${room.code} ${room.name}`;
+  const label = roomTitle(room);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-3">
       <PageHeader
         title={label}
         description={
           <span className="flex flex-wrap items-center gap-2">
-            {ROOM_TYPE_LABELS[room.type]}
-            {floor && <span>· {floorLabel(floor)}</span>}
+            <span>
+              {ROOM_TYPE_LABELS[room.type]}
+              {floor && ` · ${floorLabel(floor)}`}
+            </span>
             {!room.isBookable && <Badge>不開放預約</Badge>}
           </span>
         }
@@ -81,8 +84,8 @@ function RoomDetailPage() {
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="space-y-8">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+        <div className="space-y-3">
           {room.coverUrl && (
             <img
               src={room.coverUrl}
@@ -92,48 +95,54 @@ function RoomDetailPage() {
           )}
 
           {room.description && (
-            <Section title="說明">
-              <p className="text-sm leading-relaxed whitespace-pre-line">{room.description}</p>
-            </Section>
+            <Card>
+              <Section title="說明">
+                <p className="text-sm leading-relaxed whitespace-pre-line">{room.description}</p>
+              </Section>
+            </Card>
           )}
 
-          <Section title="照片">
-            {photos.length > 0 ? (
-              <PhotoGallery photos={photos} roomLabel={label} />
-            ) : (
-              <p className="text-sm text-ink-muted">尚無照片。</p>
-            )}
-          </Section>
+          <Card>
+            <Section title="照片">
+              {photos.length > 0 ? (
+                <PhotoGallery photos={photos} roomLabel={label} />
+              ) : (
+                <p className="text-sm text-ink-muted">尚無照片。</p>
+              )}
+            </Section>
+          </Card>
 
           {room.hasPanorama && (
-            <Section title="360 全景">
-              <PanoramaSection
-                panoramas={room.media.filter((m) => m.kind === "panorama")}
-                label={label}
-              />
-            </Section>
+            <Card>
+              <Section title="360 全景">
+                <PanoramaSection
+                  panoramas={room.media.filter((m) => m.kind === "panorama")}
+                  label={label}
+                />
+              </Section>
+            </Card>
           )}
 
           {(room.hasMesh || room.hasSplat) && (
-            <Section title="3D 瀏覽">
-              <ThreeDSection
-                mesh={room.media.find((m) => m.kind === "mesh")}
-                splat={room.media.find((m) => m.kind === "splat")}
-                tab={tab}
-                onTab={(t) => void navigate({ search: { tab: t }, replace: true })}
-                label={label}
-              />
-            </Section>
+            <Card>
+              <Section title="3D 瀏覽">
+                <ThreeDSection
+                  mesh={room.media.find((m) => m.kind === "mesh")}
+                  splat={room.media.find((m) => m.kind === "splat")}
+                  tab={tab}
+                  onTab={(t) => void navigate({ search: { tab: t }, replace: true })}
+                  label={label}
+                />
+              </Section>
+            </Card>
           )}
 
-          <Section title="本週借用狀況">
-            <RoomOccupancy roomId={room.id} />
-          </Section>
+          <RoomOccupancy roomId={room.id} />
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-3">
           <Card>
-            <h2 className="mb-3 font-semibold">基本資料</h2>
+            <h2 className="mb-3 text-lg font-extrabold">基本資料</h2>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
               <Info label="代碼">{room.code}</Info>
               <Info label="類型">{ROOM_TYPE_LABELS[room.type]}</Info>
@@ -148,7 +157,7 @@ function RoomDetailPage() {
           </Card>
 
           <Card>
-            <h2 className="mb-3 font-semibold">設備</h2>
+            <h2 className="mb-3 text-lg font-extrabold">設備</h2>
             {room.equipment.length > 0 ? (
               <ul className="flex flex-wrap gap-1.5 text-sm">
                 {room.equipment.map((e) => (

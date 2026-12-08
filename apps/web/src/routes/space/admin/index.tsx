@@ -71,7 +71,7 @@ function RoomAdminPage() {
         }
       />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:max-w-2xl">
+      <div className="mb-3 grid gap-3 rounded-card bg-surface p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
         <Field label="搜尋">
           {(p) => (
             <Input
@@ -119,7 +119,7 @@ function RoomAdminPage() {
                 <Link
                   to="/space/rooms/$roomId"
                   params={{ roomId: r.id }}
-                  className="font-medium text-accent underline-offset-2 hover:underline"
+                  className="font-bold underline-offset-2 hover:underline"
                 >
                   {r.code}
                 </Link>

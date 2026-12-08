@@ -4,7 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
 import type { BookingDto, ReviewBookingInput } from "@class/shared/booking";
-import { overlaps, taipeiParts, todayInTaipei } from "@class/shared/time";
+import { addDays, formatTimeRange, overlaps, taipeiParts, todayInTaipei } from "@class/shared/time";
 import {
   Button,
   ButtonLink,
@@ -100,7 +100,9 @@ function AdminBookingsPage() {
                 <>
                   {bookingWhen(b)}
                   {taipeiParts(b.startsAt).date === today && (
-                    <span className="ml-1 text-xs font-medium text-accent">今天</span>
+                    <span className="ml-1.5 inline-flex h-5 items-center rounded-full bg-highlight px-2 text-[11px] font-bold text-highlight-ink">
+                      今天
+                    </span>
                   )}
                 </>
               ),
@@ -207,6 +209,25 @@ function ReviewDialog({
     review.error instanceof ApiError && review.error.code === "VALIDATION" ? null : review.error;
   const deciding = review.isPending ? review.variables.decision : null;
   const trimmed = note.trim();
+  // 已經占用這間教室、時段重疊的課程或已核准預約：有的話核准一定會失敗，先提示
+  const day = taipeiParts(b.startsAt).date;
+  const occupied = useQuery({
+    queryKey: [...bookingKeys.all, "occupancy", b.room.id, day],
+    queryFn: async () =>
+      (
+        await unwrap(
+          api.occupancy.$get({ query: { roomId: b.room.id, from: day, to: addDays(day, 1) } }),
+        )
+      ).occupancy,
+  });
+  const blockers = (occupied.data ?? []).filter(
+    (o) =>
+      o.refId !== b.id &&
+      overlaps(
+        { start: new Date(o.startsAt), end: new Date(o.endsAt) },
+        { start: new Date(b.startsAt), end: new Date(b.endsAt) },
+      ),
+  );
 
   return (
     <Dialog
@@ -232,7 +253,7 @@ function ReviewDialog({
           </Button>
           <Button
             loading={deciding === "approve"}
-            disabled={review.isPending}
+            disabled={review.isPending || blockers.length > 0}
             onClick={() =>
               review.mutate({ decision: "approve", ...(trimmed ? { note: trimmed } : {}) })
             }
@@ -253,8 +274,20 @@ function ReviewDialog({
           <dt className="text-ink-muted">物品</dt>
           <dd>{itemsText(b)}</dd>
         </dl>
+        {blockers.length > 0 && (
+          <div className="rounded-control bg-danger-soft px-3.5 py-2.5 text-sm">
+            <p className="font-medium text-danger">這個時段教室已被占用，不能核准</p>
+            <ul className="mt-1 space-y-0.5 text-ink-muted">
+              {blockers.map((o) => (
+                <li key={o.refId}>
+                  {`${formatTimeRange(o.startsAt, o.endsAt)}　${o.source === "course" ? `課程：${o.label}` : "已核准的預約"}`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {others.length > 0 && (
-          <div className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-sm">
+          <div className="rounded-control bg-warning-soft px-3.5 py-2.5 text-sm">
             <p className="font-medium text-warning">同時段還有 {others.length} 筆待審核的申請</p>
             <ul className="mt-1 space-y-0.5 text-ink-muted">
               {others.map((o) => (

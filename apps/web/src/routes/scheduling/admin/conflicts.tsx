@@ -24,15 +24,15 @@ export const Route = createFileRoute("/scheduling/admin/conflicts")({
   component: ConflictsPage,
 });
 
-function Side({ side }: { side: ConflictSide }) {
-  return (
-    <div className="break-words">
-      <div className="font-medium">{side.label}</div>
-      <div className="text-sm text-ink-muted">
-        {formatDate(taipeiParts(side.startsAt).date)} {formatTimeRange(side.startsAt, side.endsAt)}
-      </div>
-    </div>
-  );
+/** 兩邊實際重疊的那一段 */
+function overlapOf({ a, b }: ConflictDto) {
+  const startsAt = a.startsAt > b.startsAt ? a.startsAt : b.startsAt;
+  const endsAt = a.endsAt < b.endsAt ? a.endsAt : b.endsAt;
+  return { startsAt, endsAt };
+}
+
+function sideName(side: ConflictSide) {
+  return side.type === "booking" ? `預約（${side.label}）` : side.label;
 }
 
 function ConflictTable({ rows }: { rows: ConflictDto[] }) {
@@ -41,29 +41,55 @@ function ConflictTable({ rows }: { rows: ConflictDto[] }) {
       rows={rows}
       rowKey={({ kind, a, b }) => `${kind}-${a.id}-${b.id}`}
       columns={[
-        { header: "時段一", cell: (conflict) => <Side side={conflict.a} />, mobile: "title" },
-        { header: "時段二", cell: (conflict) => <Side side={conflict.b} />, mobile: "subtitle" },
         {
-          header: "教室或教師",
-          cell: (conflict) => conflict.room?.code ?? conflict.teacher?.name ?? "—",
+          header: "重疊的兩項",
+          mobile: "title",
+          cell: ({ a, b }) => (
+            <span className="break-words">
+              {sideName(a)}
+              <span className="mx-1.5 text-ink-faint">與</span>
+              {sideName(b)}
+            </span>
+          ),
+        },
+        {
+          header: "重疊時段",
+          mobile: "subtitle",
+          className: "whitespace-nowrap",
+          cell: (conflict) => {
+            const o = overlapOf(conflict);
+            return `${formatDate(taipeiParts(o.startsAt).date)} ${formatTimeRange(o.startsAt, o.endsAt)}`;
+          },
+        },
+        {
+          header: "衝突在",
+          cell: ({ room, teacher }) =>
+            room ? `教室 ${room.code}` : teacher ? `教師 ${teacher.name}` : "—",
+        },
+        {
+          header: "各自時間",
+          mobile: "hide",
+          cell: ({ a, b }) => (
+            <div className="text-sm text-ink-muted">
+              <div>{formatTimeRange(a.startsAt, a.endsAt)}</div>
+              <div>{formatTimeRange(b.startsAt, b.endsAt)}</div>
+            </div>
+          ),
         },
       ]}
-      actions={(conflict) => {
-        const start =
-          conflict.a.startsAt > conflict.b.startsAt ? conflict.a.startsAt : conflict.b.startsAt;
-        return (
-          <ButtonLink
-            to="/scheduling/admin"
-            variant="secondary"
-            search={{
-              week: weekStartOf(taipeiParts(start).date),
-              ...(conflict.room ? { roomId: conflict.room.id } : {}),
-            }}
-          >
-            到週曆調整
-          </ButtonLink>
-        );
-      }}
+      actions={(conflict) => (
+        <ButtonLink
+          to="/scheduling/admin"
+          variant="secondary"
+          size="sm"
+          search={{
+            week: weekStartOf(taipeiParts(overlapOf(conflict).startsAt).date),
+            ...(conflict.room ? { roomId: conflict.room.id } : {}),
+          }}
+        >
+          到週曆調整
+        </ButtonLink>
+      )}
     />
   );
 }
@@ -85,12 +111,12 @@ function ConflictsPage() {
       {query.isPending && <LoadingBlock />}
       {query.isError && <ErrorBlock error={query.error} onRetry={() => void query.refetch()} />}
       {query.data?.length === 0 && <EmptyState title="這段期間沒有排課衝突" />}
-      <div className="space-y-6">
+      <div className="space-y-3">
         {CONFLICT_KINDS.map((kind) => {
           const rows = groups.get(kind);
           return (
             rows && (
-              <Section title={CONFLICT_KIND_LABELS[kind]} key={kind}>
+              <Section title={`${CONFLICT_KIND_LABELS[kind]}（${rows.length}）`} key={kind}>
                 <ConflictTable rows={rows} />
               </Section>
             )

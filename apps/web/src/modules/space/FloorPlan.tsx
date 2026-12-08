@@ -67,8 +67,17 @@ export function FloorPlan({
       r.floorId === floor.id && r.placement !== null,
   );
 
+  // 沒有平面圖也還沒標任何教室時，不畫空白的格線畫布
+  if (placed.length === 0 && !imageUrl) {
+    return (
+      <p className="rounded-card bg-surface px-4 py-5 text-sm text-ink-muted">
+        這層的教室位置還沒標到平面圖上。
+      </p>
+    );
+  }
+
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 rounded-card bg-surface p-2 sm:p-3">
       <PlanCanvas width={width} height={height} imageUrl={imageUrl}>
         {placed.map((r) => {
           const p = r.placement;
@@ -100,10 +109,12 @@ export function FloorPlan({
           );
         })}
       </PlanCanvas>
-      <PlanLegend />
-      {placed.length === 0 && (
-        <p className="text-sm text-ink-muted">這層的教室位置還沒標到平面圖上。</p>
-      )}
+      <div className="px-2 pb-1">
+        <PlanLegend />
+        {placed.length === 0 && (
+          <p className="mt-1 text-sm text-ink-muted">這層的教室位置還沒標到平面圖上。</p>
+        )}
+      </div>
     </div>
   );
 }

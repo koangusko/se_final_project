@@ -1,2 +1,10 @@
-export { WeekGrid, type EventTone, type WeekGridEvent, type WeekGridProps } from "./WeekGrid.tsx";
-export { WeekNav } from "./WeekNav.tsx";
+export {
+  WeekGrid,
+  courseColor,
+  type EventTone,
+  type WeekGridEvent,
+  type WeekGridProps,
+} from "./WeekGrid.tsx";
+export { WeekNav, isoWeek, weekRangeLabel } from "./WeekNav.tsx";
+export { WeekLegend } from "./Legend.tsx";
+export { PERIODS } from "./layout.ts";

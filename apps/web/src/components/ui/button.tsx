@@ -7,19 +7,19 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md";
 
 const base =
-  "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center gap-1.5 rounded-full font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 const variants: Record<Variant, string> = {
   primary: "bg-accent text-accent-ink hover:bg-accent-hover",
-  secondary: "border border-line-strong bg-surface text-ink hover:bg-surface-muted",
+  secondary: "bg-surface-muted text-ink hover:bg-accent-soft",
   ghost: "text-ink-muted hover:bg-surface-muted hover:text-ink",
   danger: "bg-danger text-white hover:opacity-90",
 };
 
 // 手機上加高到接近 44px 的觸控目標，電腦上維持緊湊
 const sizes: Record<Size, string> = {
-  sm: "h-9 px-3 text-sm sm:h-8",
-  md: "h-11 px-4 text-sm sm:h-10",
+  sm: "h-11 px-4 text-sm sm:h-9 sm:px-3.5",
+  md: "h-11 px-5 text-sm sm:h-10",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", extra?: string) {

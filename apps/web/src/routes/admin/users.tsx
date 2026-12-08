@@ -62,20 +62,22 @@ function AdminUsersPage() {
         title="帳號審核"
         description="核准註冊並設定角色。教師可以登錄自己的課程，管理員可以管理全部資料。"
       />
-      <div className="mb-4 flex gap-1 overflow-x-auto">
-        {(["pending", "approved", "rejected", "unregistered"] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            onClick={() => void navigate({ search: { status: s } })}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-sm whitespace-nowrap",
-              s === status ? "bg-accent-soft text-accent" : "text-ink-muted hover:bg-surface-muted",
-            )}
-          >
-            {USER_STATUS_LABELS[s]}
-          </button>
-        ))}
+      <div className="mb-3 w-fit max-w-full overflow-x-auto rounded-full bg-surface p-1 [scrollbar-width:none]">
+        <div className="flex gap-0.5">
+          {(["pending", "approved", "rejected", "unregistered"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => void navigate({ search: { status: s } })}
+              className={cn(
+                "h-10 shrink-0 rounded-full px-4 text-sm font-semibold whitespace-nowrap",
+                s === status ? "bg-accent text-accent-ink" : "text-ink-muted hover:text-ink",
+              )}
+            >
+              {USER_STATUS_LABELS[s]}
+            </button>
+          ))}
+        </div>
       </div>
       {list.isPending ? (
         <LoadingBlock />

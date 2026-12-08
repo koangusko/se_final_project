@@ -4,7 +4,13 @@ import { useLocation } from "@tanstack/react-router";
 import { useState } from "react";
 import { addDays, todayInTaipei, weekStartOf, type DateStr } from "@class/shared/time";
 import { ButtonLink, ErrorBlock, LoadingBlock } from "../../components/ui/index.ts";
-import { WeekGrid, WeekNav, type WeekGridEvent } from "../../components/week-grid/index.ts";
+import {
+  courseColor,
+  WeekGrid,
+  WeekLegend,
+  WeekNav,
+  type WeekGridEvent,
+} from "../../components/week-grid/index.ts";
 import { api, unwrap } from "../../lib/api.ts";
 import { useMe } from "../../lib/auth.ts";
 
@@ -22,8 +28,9 @@ export function RoomOccupancy({ roomId }: { roomId: string }) {
 
   if (!me || me.status !== "approved") {
     return (
-      <div className="rounded-card border border-dashed border-line-strong px-4 py-6 text-center">
-        <p className="text-sm text-ink-muted">
+      <div className="rounded-card bg-surface p-4 sm:p-6">
+        <h2 className="text-lg font-extrabold">本週借用狀況</h2>
+        <p className="mt-2 text-sm text-ink-muted">
           {me ? "帳號通過審核後可查看借用狀況。" : "登入後可查看借用狀況。"}
         </p>
         {!me && (
@@ -49,27 +56,33 @@ function OccupancyWeek({ roomId }: { roomId: string }) {
     end: new Date(o.endsAt),
     title: o.label,
     tone: o.source === "course" ? "course" : "booking",
+    color: courseColor(o.label),
   }));
 
   return (
-    <div className="space-y-3">
-      <WeekNav weekStart={week} onChange={setWeek} />
-      <div className="flex flex-wrap gap-3 text-xs text-ink-muted">
-        <span className="flex items-center gap-1">
-          <span className="size-3 rounded-sm border border-event-course bg-event-course/12" />
-          課程
-        </span>
-        <span className="flex items-center gap-1">
-          <span className="size-3 rounded-sm border border-event-booking bg-event-booking/12" />
-          已核准的預約
-        </span>
-      </div>
+    <div>
       {occupancy.isPending ? (
         <LoadingBlock />
       ) : occupancy.isError ? (
         <ErrorBlock error={occupancy.error} onRetry={() => void occupancy.refetch()} />
       ) : (
-        <WeekGrid weekStart={week} events={events} />
+        <WeekGrid
+          weekStart={week}
+          events={events}
+          header={
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+              <h2 className="w-full text-lg font-extrabold">本週借用狀況</h2>
+              <WeekNav weekStart={week} onChange={setWeek} className="w-full sm:w-auto" />
+              <WeekLegend
+                className="sm:ml-auto"
+                items={[
+                  { tone: "course", label: "課程" },
+                  { tone: "booking", label: "已核准的預約" },
+                ]}
+              />
+            </div>
+          }
+        />
       )}
     </div>
   );

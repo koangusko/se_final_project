@@ -5,7 +5,7 @@
  * 這個檔案是模組的 API 入口，已經掛在 apps/api/src/routes.ts，不需要改那裡。
  * 路由要用串接寫法（new Hono().get(...).post(...)），前端的型別才推得出來。
  */
-import { and, eq, gt, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -86,7 +86,7 @@ export const schedulingRoutes = new Hono<AppEnv>()
     },
   )
   .get("/calendar", validate("query", CalendarQuery), async (c) => {
-    const { week, roomId, teacherId } = c.req.valid("query");
+    const { week, roomId, teacherId, teacherName } = c.req.valid("query");
     const { start, end } = weekRange(weekStartOf(week));
     const sessions = await listSessions(
       c.var.db,
@@ -96,6 +96,13 @@ export const schedulingRoutes = new Hono<AppEnv>()
         gt(courseSessions.endsAt, start),
         roomId ? eq(courseSessions.roomId, roomId) : undefined,
         teacherId ? eq(courses.teacherId, teacherId) : undefined,
+        teacherName
+          ? and(
+              isNull(courses.teacherId),
+              // 合授課的姓名以逗號分隔，比對其中任一位
+              sql`${teacherName} = ANY(string_to_array(${courses.teacherName}, ','))`,
+            )
+          : undefined,
       ),
     );
     return c.json({ sessions });

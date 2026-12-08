@@ -72,7 +72,7 @@ export function PlacementEditor({ floor, rooms }: { floor: FloorDto; rooms: Room
                     setDraft(r.id, newPlacement(width / 2, height / 2));
                     setSelectedId(r.id);
                   }}
-                  className="flex min-h-9 w-full cursor-grab items-center rounded-lg border border-line bg-surface px-3 text-left text-sm hover:bg-surface-muted"
+                  className="flex min-h-9 w-full cursor-grab items-center rounded-control bg-surface-muted px-3 text-left text-sm hover:bg-surface-muted"
                 >
                   <span className="font-medium">{r.code}</span>
                   <span className="ml-2 truncate text-ink-muted">{r.name}</span>

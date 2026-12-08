@@ -44,7 +44,14 @@ import {
   Select,
   Textarea,
 } from "../../components/ui/index.ts";
-import { WeekGrid, WeekNav, type WeekGridEvent } from "../../components/week-grid/index.ts";
+import {
+  courseColor,
+  WeekGrid,
+  WeekLegend,
+  WeekNav,
+  type WeekGridEvent,
+} from "../../components/week-grid/index.ts";
+import { cn } from "../../lib/cn.ts";
 import { api, ApiError, unwrap } from "../../lib/api.ts";
 import { requireApproved, useMe } from "../../lib/auth.ts";
 import {
@@ -154,6 +161,7 @@ function NewBookingPage() {
         end: new Date(o.endsAt),
         title: o.label,
         tone: o.source === "course" ? "course" : "booking",
+        color: courseColor(o.label),
       });
     }
     for (const b of roomWeek.data?.mine ?? []) {
@@ -167,7 +175,7 @@ function NewBookingPage() {
       });
     }
     if (draftInterval) {
-      list.push({ id: "draft", ...draftInterval, title: "這次預約", tone: "conflict" });
+      list.push({ id: "draft", ...draftInterval, title: "這次預約", tone: "highlight" });
     }
     return list;
   }, [roomWeek.data, draftInterval]);
@@ -260,15 +268,15 @@ function NewBookingPage() {
   const itemsError = useMemo(() => (itemsMessage ? new Error(itemsMessage) : null), [itemsMessage]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <PageHeader
         title="新增預約"
         description="選教室，看這週的使用狀況，點空白時段或直接填時間。"
       />
 
-      <div className="rounded-card border border-info/30 bg-info-soft px-4 py-3 text-sm">
-        <p className="font-medium text-info">借用須知（管理學院場所管理要點）</p>
-        <ul className="mt-1 list-disc space-y-0.5 pl-5 text-ink-muted">
+      <div className="rounded-card bg-info-soft p-4 text-sm sm:px-6 sm:py-5">
+        <p className="font-bold text-info">借用須知（管理學院場所管理要點）</p>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-info/90">
           <li>請在使用日 {BOOKING_LEAD_DAYS} 天前申請，核准後才能借鑰匙與設備。</li>
           <li>
             開放時間 {BOOKING_OPEN_TIME}–{BOOKING_CLOSE_TIME}，單次最多 {BOOKING_MAX_MINUTES / 60}{" "}
@@ -290,7 +298,7 @@ function NewBookingPage() {
         </ul>
       </div>
 
-      <Card className="flex flex-wrap items-end gap-4">
+      <Card className="flex flex-wrap items-end gap-4 sm:justify-between">
         <div className="w-full sm:w-80">
           <Field label="教室" required>
             {(p) => (
@@ -309,24 +317,15 @@ function NewBookingPage() {
             )}
           </Field>
         </div>
-        <WeekNav weekStart={week} onChange={goWeek} />
+        <WeekNav weekStart={week} onChange={goWeek} className="w-full sm:w-auto" />
       </Card>
 
       {rooms.isError && <ErrorBlock error={rooms.error} />}
       {roomId === "" ? (
         <p className="text-sm text-ink-muted">先選擇教室，就會顯示這週的使用狀況。</p>
       ) : (
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
           <div className="min-w-0 space-y-2">
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-              <Legend className="border-event-course bg-event-course/12" label="課程" />
-              <Legend className="border-event-booking bg-event-booking/12" label="已核准的預約" />
-              <Legend
-                className="border-dashed border-event-pending bg-event-pending/10"
-                label="我的待審核申請"
-              />
-              <Legend className="border-event-conflict bg-event-conflict/12" label="這次預約" />
-            </div>
             {roomWeek.isPending ? (
               <LoadingBlock />
             ) : roomWeek.isError ? (
@@ -338,6 +337,15 @@ function NewBookingPage() {
                 dayStart={BOOKING_OPEN_TIME}
                 dayEnd={BOOKING_CLOSE_TIME}
                 onSlotClick={pickSlot}
+                minDate={minDate}
+                header={
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <p className="text-xs font-semibold text-ink-muted">
+                      點空白時段直接帶入時間，斜線的日子不能預約
+                    </p>
+                    <WeekLegend items={LEGEND} />
+                  </div>
+                }
               />
             )}
           </div>
@@ -345,7 +353,9 @@ function NewBookingPage() {
           <div ref={formRef} className="scroll-mt-4 xl:sticky xl:top-4">
             <Card>
               <form onSubmit={onSubmit} className="space-y-4">
-                <h2 className="font-medium">{room ? `預約 ${room.code}` : "預約資料"}</h2>
+                <h2 className="text-xl font-extrabold tracking-[-0.01em]">
+                  {room ? `預約 ${room.code}` : "預約資料"}
+                </h2>
                 <Field label="日期" required error={errors.date}>
                   {(p) => (
                     <Input
@@ -441,7 +451,12 @@ function NewBookingPage() {
                         return (
                           <li
                             key={item.id}
-                            className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-1"
+                            className={cn(
+                              "flex items-center justify-between gap-3 rounded-control px-3 py-1 ring-inset",
+                              qty > 0
+                                ? "bg-highlight-soft ring-[1.5px] ring-highlight"
+                                : "bg-surface-muted",
+                            )}
                           >
                             <Checkbox
                               className="min-w-0 flex-1 sm:min-h-10"
@@ -505,11 +520,9 @@ function NewBookingPage() {
   );
 }
 
-function Legend({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={`inline-block size-3 rounded-sm border-l-[3px] ${className}`} />
-      {label}
-    </span>
-  );
-}
+const LEGEND = [
+  { tone: "course" as const, label: "課程" },
+  { tone: "booking" as const, label: "已核准的預約" },
+  { tone: "pending" as const, label: "我的待審核申請" },
+  { tone: "highlight" as const, label: "這次預約" },
+];

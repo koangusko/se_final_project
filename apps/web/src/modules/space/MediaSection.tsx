@@ -122,13 +122,13 @@ export function MediaSection({
       <InlineError error={upload.error} />
 
       {items.length === 0 ? (
-        <p className="rounded-card border border-dashed border-line-strong px-4 py-6 text-center text-sm text-ink-muted">
+        <p className="rounded-control bg-surface-muted px-4 py-6 text-center text-sm text-ink-muted">
           還沒有上傳。
         </p>
       ) : (
         <ul className="space-y-3">
           {items.map((m) => (
-            <li key={m.id} className="rounded-card border border-line bg-surface p-3">
+            <li key={m.id} className="rounded-control bg-surface-muted p-3">
               <div className="flex flex-col gap-3 sm:flex-row">
                 <div className="sm:w-48 sm:shrink-0">{renderPreview(m)}</div>
                 <div className="min-w-0 flex-1 space-y-2">
@@ -141,7 +141,7 @@ export function MediaSection({
                       href={m.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex min-h-9 items-center text-sm text-accent underline-offset-2 hover:underline"
+                      className="inline-flex min-h-9 items-center text-sm font-semibold underline-offset-2 hover:underline"
                     >
                       開啟原始檔
                     </a>

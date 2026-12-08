@@ -72,71 +72,75 @@ function SpacePage() {
     <div>
       <PageHeader title="空間查詢" description="管理學院的教室、會議室與研討室。" />
 
-      {/* 樓層切換：手機上橫向捲動 */}
-      <div className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <fieldset className="m-0 flex w-max min-w-0 gap-1.5 border-0 p-0">
-          <legend className="sr-only">樓層</legend>
-          <FloorButton active={!search.floorId} onClick={() => setSearch({ floorId: undefined })}>
-            全部樓層
-          </FloorButton>
-          {floors.data?.map((f) => (
-            <FloorButton
-              key={f.id}
-              active={search.floorId === f.id}
-              onClick={() => setSearch({ floorId: f.id })}
-            >
-              {floorLabel(f)}
+      <div className="mb-3 space-y-4 rounded-card bg-surface p-4 sm:p-5">
+        {/* 樓層切換：手機上橫向捲動 */}
+        <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <fieldset className="m-0 flex w-max min-w-0 gap-1.5 border-0 p-0">
+            <legend className="sr-only">樓層</legend>
+            <FloorButton active={!search.floorId} onClick={() => setSearch({ floorId: undefined })}>
+              全部樓層
             </FloorButton>
-          ))}
-        </fieldset>
-      </div>
+            {floors.data?.map((f) => (
+              <FloorButton
+                key={f.id}
+                active={search.floorId === f.id}
+                onClick={() => setSearch({ floorId: f.id })}
+              >
+                {floorLabel(f)}
+              </FloorButton>
+            ))}
+          </fieldset>
+        </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-3">
-        <Field label="關鍵字">
-          {(p) => (
-            <Input
-              {...p}
-              type="search"
-              placeholder="代碼、名稱或設備"
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field label="類型">
-          {(p) => (
-            <Select
-              {...p}
-              value={search.type ?? ""}
-              onChange={(e) => setSearch({ type: ROOM_TYPES.find((t) => t === e.target.value) })}
-            >
-              <option value="">全部類型</option>
-              {ROOM_TYPES.map((t) => (
-                <option key={t} value={t}>
-                  {ROOM_TYPE_LABELS[t]}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="容納人數">
-          {(p) => (
-            <Select
-              {...p}
-              value={search.minCapacity ?? ""}
-              onChange={(e) =>
-                setSearch({ minCapacity: e.target.value ? Number(e.target.value) : undefined })
-              }
-            >
-              <option value="">不限</option>
-              {CAPACITY_OPTIONS.map((n) => (
-                <option key={n} value={n}>
-                  {n} 人以上
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[2fr_1fr_1fr]">
+          <div className="col-span-2 sm:col-span-1">
+            <Field label="關鍵字">
+              {(p) => (
+                <Input
+                  {...p}
+                  type="search"
+                  placeholder="代碼、名稱或設備"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <Field label="類型">
+            {(p) => (
+              <Select
+                {...p}
+                value={search.type ?? ""}
+                onChange={(e) => setSearch({ type: ROOM_TYPES.find((t) => t === e.target.value) })}
+              >
+                <option value="">全部類型</option>
+                {ROOM_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {ROOM_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="容納人數">
+            {(p) => (
+              <Select
+                {...p}
+                value={search.minCapacity ?? ""}
+                onChange={(e) =>
+                  setSearch({ minCapacity: e.target.value ? Number(e.target.value) : undefined })
+                }
+              >
+                <option value="">不限</option>
+                {CAPACITY_OPTIONS.map((n) => (
+                  <option key={n} value={n}>
+                    {n} 人以上
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
       </div>
 
       {rooms.isPending ? (
@@ -165,7 +169,7 @@ function SpacePage() {
       ) : (
         <div
           className={cn(
-            selectedFloor && "grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start",
+            selectedFloor && "grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start",
           )}
         >
           {selectedFloor && (
@@ -179,10 +183,12 @@ function SpacePage() {
             </div>
           )}
           <div>
-            <p className="mb-3 text-sm text-ink-muted">共 {list.length} 間</p>
+            <p className="mb-3 px-1 text-sm text-ink-muted">
+              共 <strong className="text-ink tabular">{list.length}</strong> 間
+            </p>
             <ul
               className={cn(
-                "grid gap-4 sm:grid-cols-2",
+                "grid gap-3 sm:grid-cols-2",
                 selectedFloor ? "lg:grid-cols-1 xl:grid-cols-2" : "lg:grid-cols-3",
               )}
             >
@@ -222,10 +228,8 @@ function FloorButton({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "min-h-11 rounded-lg border px-3 text-sm whitespace-nowrap sm:min-h-9",
-        active
-          ? "border-accent bg-accent-soft font-medium text-accent"
-          : "border-line bg-surface text-ink-muted hover:bg-surface-muted",
+        "min-h-10 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap",
+        active ? "bg-accent text-accent-ink" : "bg-surface-muted text-ink hover:bg-accent-soft",
       )}
     >
       {children}

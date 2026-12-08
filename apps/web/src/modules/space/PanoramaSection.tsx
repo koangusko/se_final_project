@@ -26,10 +26,10 @@ export function PanoramaSection({
                 aria-pressed={p.id === current.id}
                 onClick={() => setIndex(i)}
                 className={cn(
-                  "min-h-11 rounded-lg border px-3 text-sm whitespace-nowrap sm:min-h-9",
+                  "min-h-10 rounded-full px-3.5 text-sm font-semibold whitespace-nowrap",
                   p.id === current.id
-                    ? "border-accent bg-accent-soft font-medium text-accent"
-                    : "border-line bg-surface text-ink-muted hover:bg-surface-muted",
+                    ? "bg-accent text-accent-ink"
+                    : "bg-surface-muted text-ink hover:bg-accent-soft",
                 )}
               >
                 {p.caption || `全景 ${i + 1}`}

@@ -93,6 +93,8 @@ export const CalendarQuery = z.object({
   week: DateStrSchema,
   roomId: z.uuid().optional(),
   teacherId: z.uuid().optional(),
+  /** 匯入課程的教師姓名（還沒有帳號的教師用這個篩選；合授課符合其中一位就算） */
+  teacherName: z.string().trim().min(1).max(100).optional(),
 });
 
 /** 衝突清單的範圍：from 含、to 不含。省略時預設今天起 8 週 */
