@@ -12,7 +12,6 @@ import {
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { cn } from "../../lib/cn.ts";
 
 /** 沒有平面圖時的格線畫布大小 */
 export const DEFAULT_PLAN_SIZE = { width: 1000, height: 600 } as const;
@@ -149,32 +148,35 @@ export function PlanCanvas({
   const zoomButton = (factor: number) => setView((v) => zoomAt(v, factor, width / 2, height / 2));
 
   return (
-    <div className={cn("relative overflow-hidden rounded-[0.875rem] bg-surface-muted", className)}>
-      <svg
-        ref={svgRef}
-        viewBox={`0 0 ${width} ${height}`}
-        className="block h-auto w-full touch-none select-none"
-        style={{ aspectRatio: `${width} / ${height}` }}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-      >
-        <defs>
-          <pattern id="plan-grid" width="50" height="50" patternUnits="userSpaceOnUse">
-            <path d="M 50 0 L 0 0 0 50" fill="none" className="stroke-line" strokeWidth="1" />
-          </pattern>
-        </defs>
-        <g ref={groupRef} transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-          {imageUrl ? (
-            <image href={imageUrl} width={width} height={height} />
-          ) : (
-            <rect width={width} height={height} fill="url(#plan-grid)" />
-          )}
-          <PlanPointContext.Provider value={toPlan}>{children}</PlanPointContext.Provider>
-        </g>
-      </svg>
-      <div className="absolute right-2 bottom-2 flex gap-1">
+    <div className={className}>
+      <div className="overflow-hidden rounded-[0.875rem] bg-surface-muted">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${width} ${height}`}
+          className="block h-auto w-full touch-none select-none"
+          style={{ aspectRatio: `${width} / ${height}` }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <defs>
+            <pattern id="plan-grid" width="50" height="50" patternUnits="userSpaceOnUse">
+              <path d="M 50 0 L 0 0 0 50" fill="none" className="stroke-line" strokeWidth="1" />
+            </pattern>
+          </defs>
+          <g ref={groupRef} transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+            {imageUrl ? (
+              <image href={imageUrl} width={width} height={height} />
+            ) : (
+              <rect width={width} height={height} fill="url(#plan-grid)" />
+            )}
+            <PlanPointContext.Provider value={toPlan}>{children}</PlanPointContext.Provider>
+          </g>
+        </svg>
+      </div>
+      {/* 縮放按鈕放在平面圖下方，不蓋住教室 */}
+      <div className="mt-2 flex justify-end gap-1">
         <ZoomButton label="放大" onClick={() => zoomButton(1.5)}>
           +
         </ZoomButton>
@@ -205,7 +207,7 @@ function ZoomButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-surface/95 font-semibold px-2 text-sm text-ink shadow-sm sm:min-h-9 sm:min-w-9"
+      className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-surface-muted px-2 text-sm font-semibold text-ink sm:min-h-9 sm:min-w-9"
     >
       {children}
     </button>

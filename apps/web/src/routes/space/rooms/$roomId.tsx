@@ -147,7 +147,7 @@ function RoomDetailPage() {
               <Info label="代碼">{room.code}</Info>
               <Info label="類型">{ROOM_TYPE_LABELS[room.type]}</Info>
               <Info label="樓層">{floor ? floorLabel(floor) : "未指定"}</Info>
-              <Info label="容納人數">{room.capacity} 人</Info>
+              <Info label="容納人數">{room.capacity > 0 ? `${room.capacity} 人` : "未提供"}</Info>
               <Info label="開放預約">{room.isBookable ? "是" : "否"}</Info>
               {room.managingUnit && <Info label="管理單位">{room.managingUnit}</Info>}
               {room.hourlyFee !== null && (
