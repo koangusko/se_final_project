@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn.ts";
+import { useMediaQuery } from "../../lib/use-media-query.ts";
 import { useFullscreen } from "./useFullscreen.ts";
 import { ViewerButton, ViewerOverlay, ViewerToolbar } from "./ViewerChrome.tsx";
 
@@ -41,6 +42,7 @@ export function PanoramaViewer({ url, label }: { url: string; label: string }) {
   const [gyro, setGyro] = useState(false);
   const [gyroError, setGyroError] = useState<string | null>(null);
   const [gyroAvailable] = useState(canUseGyro);
+  const coarse = useMediaQuery("(pointer: coarse)");
 
   useEffect(() => {
     const host = hostRef.current;
@@ -266,7 +268,9 @@ export function PanoramaViewer({ url, label }: { url: string; label: string }) {
           {gyroError}
         </p>
       )}
-      <p className="text-xs text-ink-muted">拖曳轉換視角，滾輪或雙指縮放。</p>
+      <p className="text-xs text-ink-muted">
+        {coarse ? "拖曳轉換視角，雙指縮放。" : "拖曳轉換視角，滾輪縮放。"}
+      </p>
     </div>
   );
 }

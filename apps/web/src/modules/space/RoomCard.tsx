@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ROOM_TYPE_LABELS, type RoomDto } from "@class/shared/space";
 import { roomNameRest, roomTitle } from "./roomName.ts";
 import { Badge } from "../../components/ui/index.ts";
+import { cn } from "../../lib/cn.ts";
 
 const MAX_EQUIPMENT = 4;
 
@@ -14,7 +15,13 @@ export function RoomCard({ room, floorName }: { room: RoomDto; floorName: string
       params={{ roomId: room.id }}
       className="flex h-full flex-col rounded-card bg-surface p-2 transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
     >
-      <div className="relative aspect-[16/9] overflow-hidden rounded-[0.875rem] bg-surface-muted">
+      {/* 沒有照片時手機上只留一條窄的色帶，列表才不會被一大塊「尚無照片」撐長 */}
+      <div
+        className={cn(
+          "relative overflow-hidden rounded-[0.875rem] bg-surface-muted",
+          room.coverUrl ? "aspect-[16/9]" : "h-12 sm:aspect-[16/9] sm:h-auto",
+        )}
+      >
         {room.coverUrl ? (
           <img
             src={room.coverUrl}
@@ -23,7 +30,7 @@ export function RoomCard({ room, floorName }: { room: RoomDto; floorName: string
             className="size-full object-cover"
           />
         ) : (
-          <div className="flex size-full items-center justify-center bg-[repeating-linear-gradient(135deg,var(--color-surface-muted)_0_10px,var(--color-canvas)_10px_20px)] text-sm font-semibold text-ink-faint">
+          <div className="flex size-full items-center justify-center bg-[repeating-linear-gradient(135deg,var(--color-surface-muted)_0_10px,var(--color-canvas)_10px_20px)] text-sm font-semibold text-ink-faint max-sm:sr-only">
             尚無照片
           </div>
         )}
@@ -46,7 +53,8 @@ export function RoomCard({ room, floorName }: { room: RoomDto; floorName: string
             </h2>
             <p className="text-sm text-ink-muted">
               {ROOM_TYPE_LABELS[room.type]}
-              {floorName && ` · ${floorName}`} · {room.capacity} 人
+              {floorName && ` · ${floorName}`}
+              {room.capacity > 0 && ` · ${room.capacity} 人`}
             </p>
           </div>
         </div>

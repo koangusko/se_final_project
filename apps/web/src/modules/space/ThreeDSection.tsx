@@ -1,6 +1,7 @@
 /** 教室頁的 3D 區塊（S7）：兩種都有時用「格局 / 實景」頁籤切換，預設 3D 格局 */
 import { MeshViewConfig, SplatViewConfig, type RoomMediaDto } from "@class/shared/space";
 import { cn } from "../../lib/cn.ts";
+import { useMediaQuery } from "../../lib/use-media-query.ts";
 import { MeshViewer } from "./MeshViewer.tsx";
 import { SplatViewer } from "./SplatViewer.tsx";
 
@@ -19,6 +20,10 @@ export function ThreeDSection({
   onTab: (tab: ThreeDTab) => void;
   label: string;
 }) {
+  const hint = useTouchHint(
+    "單指拖曳旋轉，雙指拖曳平移或縮放。",
+    "拖曳旋轉，右鍵拖曳平移，滾輪縮放。",
+  );
   const current: ThreeDTab = tab === "splat" && splat ? "splat" : mesh ? "mesh" : "splat";
   const tabs: { value: ThreeDTab; label: string }[] = [
     { value: "mesh", label: "3D 格局" },
@@ -56,9 +61,7 @@ export function ThreeDSection({
             config={mesh.meshConfig ?? MeshViewConfig.parse({})}
             label={label}
           />
-          <p className="text-xs text-ink-muted">
-            LiDAR 掃描的格局。拖曳旋轉，右鍵或雙指拖曳平移，滾輪或雙指縮放。
-          </p>
+          <p className="text-xs text-ink-muted">LiDAR 掃描的格局。{hint}</p>
         </>
       ) : splat ? (
         <>
@@ -68,11 +71,14 @@ export function ThreeDSection({
             config={splat.viewConfig ?? SplatViewConfig.parse({})}
             label={label}
           />
-          <p className="text-xs text-ink-muted">
-            高斯噴濺實景。拖曳旋轉，右鍵或雙指拖曳平移，滾輪或雙指縮放。
-          </p>
+          <p className="text-xs text-ink-muted">高斯噴濺實景。{hint}</p>
         </>
       ) : null}
     </div>
   );
+}
+
+/** 操作說明依裝置：觸控用手指的說法，電腦用滑鼠的說法 */
+function useTouchHint(touch: string, mouse: string) {
+  return useMediaQuery("(pointer: coarse)") ? touch : mouse;
 }
