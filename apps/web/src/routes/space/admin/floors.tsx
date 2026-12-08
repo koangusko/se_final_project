@@ -52,7 +52,7 @@ function FloorsAdminPage() {
   const selected = floors.data?.find((f) => f.id === floorId);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-3">
       <PageHeader
         title="樓層與平面圖"
         description="管理樓層、上傳平面圖，並把教室標到平面圖上。"
@@ -82,7 +82,9 @@ function FloorsAdminPage() {
               header: "樓層",
               mobile: "title",
               cell: (f) => (
-                <span className={f.id === floorId ? "font-semibold text-accent" : "font-medium"}>
+                <span
+                  className={f.id === floorId ? "font-extrabold text-highlight" : "font-semibold"}
+                >
                   {f.name}
                 </span>
               ),

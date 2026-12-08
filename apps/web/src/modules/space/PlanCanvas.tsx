@@ -149,12 +149,7 @@ export function PlanCanvas({
   const zoomButton = (factor: number) => setView((v) => zoomAt(v, factor, width / 2, height / 2));
 
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-card border border-line bg-surface",
-        className,
-      )}
-    >
+    <div className={cn("relative overflow-hidden rounded-[0.875rem] bg-surface-muted", className)}>
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
@@ -210,7 +205,7 @@ function ZoomButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-line-strong bg-surface/90 px-2 text-sm text-ink shadow-sm sm:min-h-9 sm:min-w-9"
+      className="flex min-h-11 min-w-11 items-center justify-center rounded-full bg-surface/95 font-semibold px-2 text-sm text-ink shadow-sm sm:min-h-9 sm:min-w-9"
     >
       {children}
     </button>
