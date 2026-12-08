@@ -18,10 +18,14 @@ export type TimeStr = string;
 
 export const DateStrSchema = z
   .string()
+  .min(1, { error: "請選日期", abort: true })
   .regex(/^\d{4}-\d{2}-\d{2}$/, "日期格式要是 YYYY-MM-DD")
   .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00${TZ_OFFSET}`)), "日期不存在");
 
-export const TimeStrSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時間格式要是 HH:mm");
+export const TimeStrSchema = z
+  .string()
+  .min(1, { error: "請選時間", abort: true })
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "時間格式要是 HH:mm");
 
 /** 台北日期 + 時間 -> 絕對時間點 */
 export function toInstant(date: DateStr, time: TimeStr): Date {

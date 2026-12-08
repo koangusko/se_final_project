@@ -3,43 +3,84 @@
 /*
  * 設計 token。元件一律用這些語意色（bg-surface、text-ink-muted、bg-accent...），
  * 不要直接寫 bg-teal-700 這種原始色，之後換主題只要改這裡。
+ *
+ * 版面：暖灰底（canvas）上放白色圓角方塊（rounded-card，20px），方塊之間留 12px（gap-3）。
+ * accent 是主要按鈕、選取中的頁籤（近黑色）；highlight 是珊瑚橘，只用在「今天」「待處理」「這次預約」。
  */
 @theme {
   --font-sans:
-    "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+    "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system,
+    sans-serif;
 
-  --color-canvas: #f6f4ef;
+  --color-canvas: #efefec;
   --color-surface: #ffffff;
-  --color-surface-muted: #efece5;
-  --color-line: #ddd8cc;
-  --color-line-strong: #bdb6a6;
+  --color-surface-muted: #f4f4f2;
+  --color-line: #e7e7e4;
+  --color-line-strong: #d2d2ce;
 
-  --color-ink: #1d2422;
-  --color-ink-muted: #5b6461;
-  --color-ink-faint: #8c938f;
+  --color-ink: #18181b;
+  --color-ink-muted: #5f5f66;
+  --color-ink-faint: #9a9aa2;
 
-  --color-accent: #0f5c5a;
-  --color-accent-hover: #0b4846;
-  --color-accent-soft: #dcebe8;
+  --color-accent: #18181b;
+  --color-accent-hover: #34343a;
+  --color-accent-soft: #ececea;
   --color-accent-ink: #ffffff;
 
-  --color-danger: #b4232a;
-  --color-danger-soft: #f8e1e1;
-  --color-warning: #9a5b00;
-  --color-warning-soft: #fbecd2;
-  --color-success: #1f7a3a;
-  --color-success-soft: #dff1e3;
-  --color-info: #285ea8;
-  --color-info-soft: #e1ebf8;
+  --color-highlight: #ff5a36;
+  --color-highlight-soft: #fff1ec;
+  --color-highlight-ink: #ffffff;
+
+  --color-danger: #d92d20;
+  --color-danger-soft: #ffe3ec;
+  --color-warning: #8a4f00;
+  --color-warning-soft: #fff0d2;
+  --color-success: #07694f;
+  --color-success-soft: #ddf6ee;
+  --color-info: #1f4fd8;
+  --color-info-soft: #e2ebff;
+  --color-violet: #5b2bc6;
+  --color-violet-soft: #eee5ff;
+  --color-teal: #15606a;
+  --color-teal-soft: #e4f4f6;
+  --color-rose: #b4194e;
+  --color-neutral: #66666d;
+  --color-neutral-soft: #efefed;
 
   /* 週曆事件 */
-  --color-event-course: #285ea8;
-  --color-event-booking: #0f5c5a;
-  --color-event-pending: #9a5b00;
-  --color-event-conflict: #b4232a;
-  --color-event-muted: #8c938f;
+  --color-event-course: #1f4fd8;
+  --color-event-booking: #18181b;
+  --color-event-pending: #8a4f00;
+  --color-event-conflict: #d92d20;
+  --color-event-muted: #9a9aa2;
+  --color-event-slot: #f4f4f2;
+  --color-event-today: #fff1ec;
 
-  --radius-card: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-control: 0.75rem;
+}
+
+/* 課程色只在 inline style 用到，加 static 讓 Tailwind 一定輸出 */
+@theme static {
+  /* 課程色：一門一色，淡底＋同色系深字（週曆用 courseColor() 取用） */
+  --color-course-1: #e2ebff;
+  --color-course-1-ink: #1f4fd8;
+  --color-course-2: #ddf6ee;
+  --color-course-2-ink: #08775a;
+  --color-course-3: #fff0d2;
+  --color-course-3-ink: #8f5200;
+  --color-course-4: #ffe3ec;
+  --color-course-4-ink: #b4194e;
+  --color-course-5: #eee5ff;
+  --color-course-5-ink: #5b2bc6;
+  --color-course-6: #dcf3ff;
+  --color-course-6-ink: #04679a;
+  --color-course-7: #eaf7d6;
+  --color-course-7-ink: #3f7206;
+  --color-course-8: #ffe7de;
+  --color-course-8-ink: #b2380e;
+  --color-course-9: #e4f4f6;
+  --color-course-9-ink: #16656f;
 }
 
 @layer base {
@@ -62,4 +103,36 @@
   input::-webkit-date-and-time-value {
     text-align: left;
   }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 待審核的斜紋底 */
+@utility bg-stripes-pending {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-warning-soft) 0 8px,
+    color-mix(in srgb, var(--color-warning-soft) 40%, white) 8px 16px
+  );
+}
+
+/* 週曆中不能選的日子（例如預約要提前申請） */
+@utility bg-stripes-closed {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-line) 0 6px,
+    var(--color-surface) 6px 12px
+  );
+}
+
+/* 下拉選單：去掉原生外觀，右側畫箭頭 */
+@utility select-chevron {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='%2318181b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 16px;
 }

@@ -13,7 +13,7 @@ import { cn } from "../../lib/cn.ts";
 
 // 手機上字級 16px：iOS Safari 對小於 16px 的輸入框會在聚焦時自動放大整頁
 const control =
-  "w-full rounded-lg border border-line-strong bg-surface px-3 text-base text-ink sm:text-sm placeholder:text-ink-faint focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:bg-surface-muted aria-invalid:border-danger";
+  "w-full rounded-control border-[1.5px] border-transparent bg-surface-muted px-3.5 text-base font-medium text-ink sm:text-sm placeholder:font-normal placeholder:text-ink-faint focus:border-ink focus:bg-surface focus:outline-none disabled:opacity-60 aria-invalid:border-danger";
 
 export function Field({
   label,
@@ -38,7 +38,7 @@ export function Field({
   const describedBy = error || hint ? msgId : undefined;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-[13px] font-semibold">
         {label}
         {required && <span className="ml-0.5 text-danger">*</span>}
       </label>
@@ -48,7 +48,10 @@ export function Field({
         ...(describedBy ? { "aria-describedby": describedBy } : {}),
       })}
       {(error || hint) && (
-        <p id={msgId} className={cn("text-xs", error ? "text-danger" : "text-ink-muted")}>
+        <p
+          id={msgId}
+          className={cn("text-xs", error ? "font-semibold text-danger" : "text-ink-muted")}
+        >
           {error ?? hint}
         </p>
       )}
@@ -65,7 +68,9 @@ export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTex
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cn(control, "h-11 pr-8 sm:h-10", className)} {...props} />;
+  return (
+    <select className={cn(control, "select-chevron h-11 pr-9 sm:h-10", className)} {...props} />
+  );
 }
 
 export function Checkbox({
@@ -75,7 +80,7 @@ export function Checkbox({
 }: InputHTMLAttributes<HTMLInputElement> & { label: ReactNode }) {
   return (
     <label className={cn("inline-flex min-h-11 items-center gap-2 text-sm sm:min-h-0", className)}>
-      <input type="checkbox" className="size-5 accent-accent sm:size-4" {...props} />
+      <input type="checkbox" className="size-5 accent-ink sm:size-4" {...props} />
       {label}
     </label>
   );

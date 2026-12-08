@@ -100,13 +100,16 @@ apps/web/src/
 - 呼叫 API：`unwrap(api.space.rooms.$get())`。路徑和型別都由後端推導，打錯會編譯失敗。搭配 TanStack Query（`useQuery` / `useMutation`），query key 以模組名開頭：`["space", "rooms"]`。
 - 頁面放 `apps/web/src/routes/<模組>/`，需要登入的頁面加 `beforeLoad: requireApproved`，管理頁加 `beforeLoad: requireRole(["admin"])`。
 - UI 一律用 `components/ui` 的元件（Button、Field、Input、Select、Dialog、ConfirmDialog、DataTable、Badge、InlineError...）。顏色用語意 token（`bg-surface`、`text-ink-muted`、`bg-accent`），不要寫 `bg-teal-700` 這種原始色。
+  - 版面：灰底（`bg-canvas`）上放白色圓角方塊（`rounded-card bg-surface`），方塊之間 `gap-3`。頁首用 `PageHeader`（本身就是一個方塊）。
+  - `accent` 是近黑色，用在主要按鈕與選取中的頁籤；`highlight`（珊瑚橘）只標「今天」「待處理」「這次預約」。
+  - 圖示從 `components/icons.tsx` 取用。
 - 不要用彈出提示（沒有 toast）。操作失敗時，錯誤以紅字顯示在出錯的位置，並捲進畫面：
   - 欄位錯誤：`Field` 的 `error`，再呼叫 `revealFirstError(表單元素)` 捲到第一個錯誤。
   - 其他錯誤：`<InlineError error={mutation.error} />` 放在對話框裡、按鈕旁或列表上方（會自己捲進畫面）。
   - 確認框：`ConfirmDialog` 的 `error`，錯誤顯示在確認框裡，確認框不關。
   - 成功不用另外提示：狀態標籤改變、項目移到別的頁籤、導到詳細頁就是回饋。
 - `components/ui` 沒有的元件（例如頁籤）在自己模組的 `modules/<模組>/` 裡用 Base UI 或一般元素做，頁籤狀態放網址參數 `tab`。
-- 週曆用 `components/week-grid` 的 `WeekGrid`，不要自己刻。拖拉只能用 `@dnd-kit/core` v6，**不要用 `@dnd-kit/react`**。
+- 週曆用 `components/week-grid` 的 `WeekGrid`，不要自己刻。週次與上下週按鈕用 `WeekNav`、圖例用 `WeekLegend`，兩者放在 `WeekGrid` 的 `header`。課程用 `tone: "course"` 加 `color: courseColor(課程 id)`（一門一色）；排課用 `scale="periods"`（每列一節）。不能選的日子用 `minDate`（之前的日子畫斜線、點了沒反應）。拖拉只能用 `@dnd-kit/core` v6，**不要用 `@dnd-kit/react`**。同一時段重疊超過 3 個事件時，WeekGrid 會收成一個「共 N 項」的方塊（點開是清單，不能拖拉），所以大量資料仍要先篩選。
 - 日期時間用原生 `<input type="date">` / `<input type="time">`，換算一律用 `@class/shared/time`（台北時間）。**不要用 `Date#getHours()` 之類的方法**。
 - 介面文字一律繁體中文。不要用 emoji。
 
@@ -115,7 +118,7 @@ apps/web/src/
 每個頁面（包含管理頁）都要在手機與電腦上都好用。
 
 - 列表一律用 `DataTable`：電腦上是表格，手機上自動變卡片。用 `mobile` 指定每一欄在卡片上的位置（title / subtitle / badge / meta / hide）。不要直接寫 `<table>`。
-- 週曆 `WeekGrid` 在手機上會自動切成單日檢視（上方切換星期），觸控拖拉要長按。手機上不能跨天拖拉，「改日期」一定要有表單可以改。
+- 週曆 `WeekGrid` 在手機上也一次顯示整週（欄位變窄，方塊只顯示標題），觸控拖拉要長按。手機上方塊很窄、不好拖，「改日期」「改時間」一定要有表單可以改。
 - 版面從手機寫起（預設單欄），再用 `sm:` / `md:` 加寬。不要用固定寬度（`w-[800px]`），不要讓整頁出現左右捲軸。
 - 按鈕、輸入框的觸控大小和 iOS 不放大的字級已經在共用元件處理好；自己做可點擊的東西時，高度至少 `min-h-11`（44px）。
 - 不要依賴 hover 才看得到的資訊或按鈕（手機沒有 hover）。

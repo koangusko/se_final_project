@@ -64,9 +64,9 @@ function RegisterPage() {
 
   if (me.status === "pending" && !editing) {
     return (
-      <div className="mx-auto max-w-md py-8">
-        <Card className="space-y-3 p-6">
-          <h1 className="text-xl font-semibold">等待審核</h1>
+      <div className="mx-auto max-w-md sm:pt-6">
+        <Card className="space-y-3 sm:p-8">
+          <h1 className="text-2xl font-extrabold tracking-[-0.02em]">等待審核</h1>
           <p className="text-sm text-ink-muted">
             已收到你的註冊資料（{me.name}，{me.affiliation}
             ）。管理員核准後就可以使用預約借用；空間查詢不需要等待審核。
@@ -85,11 +85,11 @@ function RegisterPage() {
   }
 
   return (
-    <div className="mx-auto max-w-md py-8">
-      <Card className="p-6">
-        <h1 className="text-xl font-semibold">註冊資料</h1>
+    <div className="mx-auto max-w-md sm:pt-6">
+      <Card className="sm:p-8">
+        <h1 className="text-2xl font-extrabold tracking-[-0.02em]">註冊資料</h1>
         {me.status === "rejected" && (
-          <p className="mt-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          <p className="mt-2 rounded-control bg-danger-soft px-3.5 py-2.5 text-sm font-medium text-danger">
             上次的申請沒有通過，可以修改後重新送出。
           </p>
         )}
