@@ -84,7 +84,7 @@ export function PlacementEditor({ floor, rooms }: { floor: FloorDto; rooms: Room
       </div>
 
       <div className="space-y-3">
-        <PlanCanvas width={width} height={height} imageUrl={imageUrl}>
+        <PlanCanvas width={width} height={height} imageUrl={imageUrl} lockTouch>
           <EditorLayer
             width={width}
             height={height}

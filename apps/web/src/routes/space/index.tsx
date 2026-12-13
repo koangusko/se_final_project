@@ -167,31 +167,20 @@ function SpacePage() {
             : {})}
         />
       ) : (
-        <div
-          className={cn(
-            selectedFloor && "grid gap-3 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start",
-          )}
-        >
+        <div className="grid gap-3">
           {selectedFloor && (
-            <div className="lg:sticky lg:top-4">
-              <FloorPlan
-                floor={selectedFloor}
-                rooms={list}
-                highlightId={highlightId}
-                onHighlight={setHighlightId}
-              />
-            </div>
+            <FloorPlan
+              floor={selectedFloor}
+              rooms={list}
+              highlightId={highlightId}
+              onHighlight={setHighlightId}
+            />
           )}
           <div>
             <p className="mb-3 px-1 text-sm text-ink-muted">
               共 <strong className="text-ink tabular">{list.length}</strong> 間
             </p>
-            <ul
-              className={cn(
-                "grid gap-3 sm:grid-cols-2",
-                selectedFloor ? "lg:grid-cols-1 xl:grid-cols-2" : "lg:grid-cols-3",
-              )}
-            >
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {list.map((room) => {
                 const floor = room.floorId ? floorById.get(room.floorId) : undefined;
                 return (
