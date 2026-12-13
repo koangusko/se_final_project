@@ -5,6 +5,7 @@ import { z } from "zod";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "./lib/api.ts";
 import { routeTree } from "./routeTree.gen.ts";
+import "./fonts/maple.css";
 import "./styles.css";
 
 z.config(z.locales.zhTW());

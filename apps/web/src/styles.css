@@ -9,7 +9,7 @@
  */
 @theme {
   --font-sans:
-    "Inter", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system,
+    "MapleWeb", "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, -apple-system,
     sans-serif;
 
   --color-canvas: #efefec;
