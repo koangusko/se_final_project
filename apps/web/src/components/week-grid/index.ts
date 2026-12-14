@@ -1,5 +1,6 @@
 export {
   WeekGrid,
+  weekDays,
   courseColor,
   type EventTone,
   type WeekGridEvent,

@@ -9,6 +9,7 @@ import {
   WeekGrid,
   WeekLegend,
   WeekNav,
+  weekDays,
   type WeekGridEvent,
 } from "../../components/week-grid/index.ts";
 import { api, unwrap } from "../../lib/api.ts";
@@ -58,6 +59,7 @@ function OccupancyWeek({ roomId }: { roomId: string }) {
     tone: o.source === "course" ? "course" : "booking",
     color: courseColor(o.label),
   }));
+  const days = weekDays(events, week);
 
   return (
     <div>
@@ -69,10 +71,16 @@ function OccupancyWeek({ roomId }: { roomId: string }) {
         <WeekGrid
           weekStart={week}
           events={events}
+          days={days}
           header={
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
               <h2 className="w-full text-lg font-extrabold">本週借用狀況</h2>
-              <WeekNav weekStart={week} onChange={setWeek} className="w-full sm:w-auto" />
+              <WeekNav
+                weekStart={week}
+                onChange={setWeek}
+                days={days}
+                className="w-full sm:w-auto"
+              />
               <WeekLegend
                 className="sm:ml-auto"
                 items={[

@@ -49,6 +49,7 @@ import {
   WeekGrid,
   WeekLegend,
   WeekNav,
+  weekDays,
   type WeekGridEvent,
 } from "../../components/week-grid/index.ts";
 import { cn } from "../../lib/cn.ts";
@@ -179,6 +180,7 @@ function NewBookingPage() {
     }
     return list;
   }, [roomWeek.data, draftInterval]);
+  const days = weekDays(events, week);
 
   const submit = useMutation({
     mutationFn: (input: CreateBookingInput) => unwrap(api.booking.bookings.$post({ json: input })),
@@ -317,7 +319,7 @@ function NewBookingPage() {
             )}
           </Field>
         </div>
-        <WeekNav weekStart={week} onChange={goWeek} className="w-full sm:w-auto" />
+        <WeekNav weekStart={week} onChange={goWeek} days={days} className="w-full sm:w-auto" />
       </Card>
 
       {rooms.isError && <ErrorBlock error={rooms.error} />}
@@ -334,6 +336,7 @@ function NewBookingPage() {
               <WeekGrid
                 weekStart={week}
                 events={events}
+                days={days}
                 dayStart={BOOKING_OPEN_TIME}
                 dayEnd={BOOKING_CLOSE_TIME}
                 onSlotClick={pickSlot}

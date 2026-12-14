@@ -11,11 +11,12 @@
  *
  * 拖拉用 @dnd-kit/core v6（不是 @dnd-kit/react）。垂直方向對齊 stepMinutes，水平方向放到哪一天就是哪一天。
  *
- * scale="periods" 時每列是一節課（A–M，中午午休縮短），排課週曆用這個；預設每列一小時。
+ * scale="periods" 時每列是一節課（A–M，中午午休縮短），排課週曆用這個；預設每列一小時，
+ * 下午的列從半點開始（13:30、14:30…），和下午的節次對齊。
  * 每天是一條淺灰的方磚（節次模式每節一塊），今天是淡橘色並畫出現在時間。
  * 課程用 color 指定一門一色（courseColor(課程 id)）。
  *
- * 手機（640px 以下）一樣一次顯示整週，欄位變窄：時間軸只寫小時，方塊只寫標題（點開看詳細）。
+ * 手機（640px 以下）一樣一次顯示整週，欄位變窄：時間軸整點只寫小時，方塊只寫標題（點開看詳細）。
  * 觸控拖拉要長按 0.25 秒才開始，避免和捲動衝突。
  *
  * 同一時段重疊超過 maxLanes（預設 3）個事件時，那一組收成一個「共 N 項」的方塊，點開是清單，
@@ -110,6 +111,12 @@ const toneClass: Record<EventTone, string> = {
 };
 
 /** 課程色：同一個 id 一定拿到同一個顏色（1–9） */
+/** 要顯示幾天：週六日有事件才顯示整週（7），否則只顯示週一到週五（5） */
+export function weekDays(events: WeekGridEvent[], weekStart: DateStr) {
+  const weekend = new Set([addDays(weekStart, 5), addDays(weekStart, 6)]);
+  return events.some((e) => weekend.has(taipeiParts(e.start).date)) ? 7 : 5;
+}
+
 export function courseColor(id: string) {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -167,7 +174,7 @@ export function WeekGrid({
   const openGroup = shown.groups.find((g) => g.id === openGroupId);
 
   const visibleDays = Array.from({ length: days }, (_, i) => i);
-  const columns = `${isPhone ? (periods ? "1.25rem" : "1.5rem") : "3.25rem"} repeat(${days}, minmax(0, 1fr))`;
+  const columns = `${isPhone ? (periods ? "1.25rem" : "1.75rem") : "3.25rem"} repeat(${days}, minmax(0, 1fr))`;
   const colGap = isPhone ? "gap-x-1" : "gap-x-1.5";
 
   const sensors = useSensors(
@@ -266,13 +273,13 @@ export function WeekGrid({
                     <div
                       key={r.key}
                       className={cn(
-                        "absolute text-[11px] text-ink-faint tabular",
-                        isPhone ? "right-0.5" : "right-2",
+                        "absolute text-ink-faint tabular",
+                        isPhone ? "right-0.5 text-[10px] tracking-tighter" : "right-2 text-[11px]",
                         r.top === 0 ? "translate-y-0" : "-translate-y-1/2",
                       )}
                       style={{ top: r.top }}
                     >
-                      {isPhone ? r.from / 60 : r.label}
+                      {isPhone ? r.label.replace(/^0/, "").replace(":00", "") : r.label}
                     </div>
                   ),
                 )}
@@ -568,10 +575,16 @@ function EventBlock({
       ) : (
         <>
           <span className="line-clamp-2 font-bold">{event.title}</span>
-          <span className="mt-0.5 block truncate opacity-80 tabular">
-            {isDragging
-              ? "拖曳中"
-              : `${taipeiParts(event.start).time}–${taipeiParts(event.end).time}`}
+          {/* 放不下一行時在「–」後換行，不要被裁掉 */}
+          <span className="mt-0.5 flex flex-wrap opacity-80 tabular">
+            {isDragging ? (
+              "拖曳中"
+            ) : (
+              <>
+                <span>{taipeiParts(event.start).time}–</span>
+                <span>{taipeiParts(event.end).time}</span>
+              </>
+            )}
           </span>
           {event.subtitle && box.height >= 64 && (
             <span className="block truncate opacity-70">{event.subtitle}</span>

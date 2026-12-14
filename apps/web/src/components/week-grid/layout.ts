@@ -221,12 +221,22 @@ function buildScale(rows: GridRow[], gap: number): GridScale {
   };
 }
 
-/** 每小時一列 */
+/** 下午第一節（E）開始的時間；之後每列從半點開始，和下午的節次對齊 */
+const AFTERNOON_START = 13 * 60 + 30;
+
+/** 下一條列線：上午在整點，午休 12:00–13:30 一列，下午在半點 */
+function nextHourLine(m: number): number {
+  if (m < 12 * 60) return Math.floor(m / 60) * 60 + 60;
+  if (m < AFTERNOON_START) return AFTERNOON_START;
+  return Math.floor((m - 30) / 60) * 60 + 90;
+}
+
+/** 每小時一列；下午的列從半點開始，讓 13:30–14:20 這類下午的課落在同一列裡 */
 export function hourScale(startMin: number, endMin: number, hourHeight: number): GridScale {
   const rows: GridRow[] = [];
   const px = hourHeight / 60;
-  for (let m = startMin; m < endMin; m = Math.floor(m / 60) * 60 + 60) {
-    const to = Math.min(Math.floor(m / 60) * 60 + 60, endMin);
+  for (let m = startMin; m < endMin; m = nextHourLine(m)) {
+    const to = Math.min(nextHourLine(m), endMin);
     rows.push({
       key: String(m),
       label: minutesToTime(m),

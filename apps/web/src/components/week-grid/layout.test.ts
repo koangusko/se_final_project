@@ -95,11 +95,33 @@ describe("collapseCrowded", () => {
 
 describe("hourScale", () => {
   it("每小時一列，分鐘與高度等比例", () => {
-    const s = hourScale(8 * 60, 21 * 60, 48);
-    expect(s.rows).toHaveLength(13);
-    expect(s.height).toBe(13 * 48);
+    const s = hourScale(8 * 60, 12 * 60, 48);
+    expect(s.rows).toHaveLength(4);
+    expect(s.height).toBe(4 * 48);
     expect(s.y(9 * 60 + 30)).toBe(72);
     expect(s.minuteAt(72)).toBe(9 * 60 + 30);
+  });
+
+  it("下午的列線在半點，和下午的節次對齊", () => {
+    const s = hourScale(8 * 60, 21 * 60, 48);
+    expect(s.rows.map((r) => r.label)).toEqual([
+      "08:00",
+      "09:00",
+      "10:00",
+      "11:00",
+      "12:00",
+      "13:30",
+      "14:30",
+      "15:30",
+      "16:30",
+      "17:30",
+      "18:30",
+      "19:30",
+      "20:30",
+    ]);
+    expect(s.rows.find((r) => r.label === "12:00")).toMatchObject({ to: 13 * 60 + 30, height: 72 });
+    expect(s.rows.at(-1)).toMatchObject({ from: 20 * 60 + 30, to: 21 * 60 });
+    expect(s.height).toBe(13 * 48);
   });
 });
 
