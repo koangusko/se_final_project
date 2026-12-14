@@ -59,6 +59,40 @@ function RoomDetailPage() {
   const photos = room.media.filter((m) => m.kind === "photo");
   const label = roomTitle(room);
 
+  const sidebar = (
+    <>
+      <Card>
+        <h2 className="mb-3 text-lg font-extrabold">基本資料</h2>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          <Info label="代碼">{room.code}</Info>
+          <Info label="類型">{ROOM_TYPE_LABELS[room.type]}</Info>
+          <Info label="樓層">{floor ? floorLabel(floor) : "未指定"}</Info>
+          <Info label="容納人數">{room.capacity > 0 ? `${room.capacity} 人` : "未提供"}</Info>
+          <Info label="開放預約">{room.isBookable ? "是" : "否"}</Info>
+          {room.managingUnit && <Info label="管理單位">{room.managingUnit}</Info>}
+          {room.hourlyFee !== null && (
+            <Info label="對外借用">每小時 {room.hourlyFee.toLocaleString("zh-TW")} 元</Info>
+          )}
+        </dl>
+      </Card>
+
+      <Card>
+        <h2 className="mb-3 text-lg font-extrabold">設備</h2>
+        {room.equipment.length > 0 ? (
+          <ul className="flex flex-wrap gap-1.5 text-sm">
+            {room.equipment.map((e) => (
+              <li key={e} className="rounded-md bg-surface-muted px-2 py-1">
+                {e}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-ink-muted">沒有登錄設備。</p>
+        )}
+      </Card>
+    </>
+  );
+
   return (
     <div className="space-y-3">
       <PageHeader
@@ -84,94 +118,71 @@ function RoomDetailPage() {
         }
       />
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
-        <div className="space-y-3">
-          {room.coverUrl && (
-            <img
-              src={room.coverUrl}
-              alt={label}
-              className="aspect-[16/9] w-full rounded-card bg-surface-muted object-cover"
-            />
-          )}
-
-          {room.description && (
-            <Card>
-              <Section title="說明">
-                <p className="text-sm leading-relaxed whitespace-pre-line">{room.description}</p>
-              </Section>
-            </Card>
-          )}
-
-          <Card>
-            <Section title="照片">
-              {photos.length > 0 ? (
-                <PhotoGallery photos={photos} roomLabel={label} />
-              ) : (
-                <p className="text-sm text-ink-muted">尚無照片。</p>
-              )}
-            </Section>
-          </Card>
-
-          {room.hasPanorama && (
-            <Card>
-              <Section title="360 全景">
-                <PanoramaSection
-                  panoramas={room.media.filter((m) => m.kind === "panorama")}
-                  label={label}
-                />
-              </Section>
-            </Card>
-          )}
-
-          {(room.hasMesh || room.hasSplat) && (
-            <Card>
-              <Section title="3D 瀏覽">
-                <ThreeDSection
-                  mesh={room.media.find((m) => m.kind === "mesh")}
-                  splat={room.media.find((m) => m.kind === "splat")}
-                  tab={tab}
-                  onTab={(t) => void navigate({ search: { tab: t }, replace: true })}
-                  label={label}
-                />
-              </Section>
-            </Card>
-          )}
-
-          <RoomOccupancy roomId={room.id} />
-        </div>
-
-        <div className="space-y-3">
-          <Card>
-            <h2 className="mb-3 text-lg font-extrabold">基本資料</h2>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-              <Info label="代碼">{room.code}</Info>
-              <Info label="類型">{ROOM_TYPE_LABELS[room.type]}</Info>
-              <Info label="樓層">{floor ? floorLabel(floor) : "未指定"}</Info>
-              <Info label="容納人數">{room.capacity > 0 ? `${room.capacity} 人` : "未提供"}</Info>
-              <Info label="開放預約">{room.isBookable ? "是" : "否"}</Info>
-              {room.managingUnit && <Info label="管理單位">{room.managingUnit}</Info>}
-              {room.hourlyFee !== null && (
-                <Info label="對外借用">每小時 {room.hourlyFee.toLocaleString("zh-TW")} 元</Info>
-              )}
-            </dl>
-          </Card>
-
-          <Card>
-            <h2 className="mb-3 text-lg font-extrabold">設備</h2>
-            {room.equipment.length > 0 ? (
-              <ul className="flex flex-wrap gap-1.5 text-sm">
-                {room.equipment.map((e) => (
-                  <li key={e} className="rounded-md bg-surface-muted px-2 py-1">
-                    {e}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-ink-muted">沒有登錄設備。</p>
+      {/* 上方：封面與說明在左，基本資料與設備在右；沒有封面與說明時，兩張資料卡並排 */}
+      {room.coverUrl || room.description ? (
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] lg:items-start">
+          <div className="space-y-3">
+            {room.coverUrl && (
+              <img
+                src={room.coverUrl}
+                alt={label}
+                className="aspect-[16/9] w-full rounded-card bg-surface-muted object-cover"
+              />
             )}
-          </Card>
+
+            {room.description && (
+              <Card>
+                <Section title="說明">
+                  <p className="text-sm leading-relaxed whitespace-pre-line">{room.description}</p>
+                </Section>
+              </Card>
+            )}
+          </div>
+          <div className="space-y-3">{sidebar}</div>
         </div>
-      </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 sm:items-start">{sidebar}</div>
+      )}
+
+      {/* 下方：照片、全景、3D、借用狀況佔滿整個寬度 */}
+      <Card>
+        <Section title="照片">
+          {photos.length > 0 ? (
+            <PhotoGallery photos={photos} roomLabel={label} />
+          ) : (
+            <p className="text-sm text-ink-muted">尚無照片。</p>
+          )}
+        </Section>
+      </Card>
+
+      {room.hasPanorama && (
+        <Card>
+          <Section title="360 全景">
+            <PanoramaSection
+              panoramas={room.media.filter((m) => m.kind === "panorama")}
+              label={label}
+            />
+          </Section>
+        </Card>
+      )}
+
+      {(room.hasMesh || room.hasSplat) && (
+        <Card>
+          <Section title="3D 瀏覽">
+            <ThreeDSection
+              mesh={room.media.find((m) => m.kind === "mesh")}
+              splat={room.media.find((m) => m.kind === "splat")}
+              tab={tab}
+              onTab={(t) =>
+                void navigate({ search: { tab: t }, replace: true, resetScroll: false })
+              }
+              label={label}
+            />
+          </Section>
+        </Card>
+      )}
+
+      <RoomOccupancy roomId={room.id} />
     </div>
   );
 }
