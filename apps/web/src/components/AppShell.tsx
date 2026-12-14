@@ -72,8 +72,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-30 bg-canvas px-3 pt-3 pb-1">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 rounded-card bg-surface px-3 sm:h-16 sm:gap-4 sm:px-4">
+      {/* 毛玻璃：整條頁首（灰邊與白卡）都半透明，捲上來的內容在底下模糊透出；底部 12px 的留白用遮罩淡出，玻璃沒有硬邊 */}
+      <header className="sticky top-0 z-30 bg-canvas/60 px-3 pt-3 pb-3 backdrop-blur-lg [mask-image:linear-gradient(to_bottom,black_calc(100%-0.75rem),transparent)]">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-2 rounded-card bg-surface/75 px-3 sm:h-16 sm:gap-4 sm:px-4">
           <Link to="/" className="flex items-center gap-2.5 font-extrabold whitespace-nowrap">
             <LogoMark />
             管院空間
@@ -267,9 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Drawer.Root>
         </div>
       </header>
-      <main className="mx-auto max-w-[calc(72rem+1.5rem)] px-3 pt-2 pb-10 sm:pb-12">
-        {children}
-      </main>
+      <main className="mx-auto max-w-[calc(72rem+1.5rem)] px-3 pb-10 sm:pb-12">{children}</main>
     </div>
   );
 }
