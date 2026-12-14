@@ -67,6 +67,13 @@ export function createApp(deps: AppDeps) {
       await next();
       if (c.res.ok) c.header("cache-control", "public, max-age=31536000, immutable");
     });
+    // HTML 每次都向伺服器確認，部署後重新整理就拿到新版（/assets 檔名帶 hash，可以永久快取）
+    app.use("*", async (c, next) => {
+      await next();
+      if (c.res.headers.get("content-type")?.startsWith("text/html")) {
+        c.header("cache-control", "no-cache");
+      }
+    });
     app.use("*", serveStatic({ root: webDist }));
     // SPA：其他 GET 都回 index.html，交給前端路由
     let indexHtml: string | null = null;
