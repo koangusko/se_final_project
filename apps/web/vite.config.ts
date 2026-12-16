@@ -18,6 +18,12 @@ export default defineConfig({
     proxy: {
       "/api": { target: api },
       "/media": { target: api },
+      // AI 連線：MCP 與 OAuth（/oauth/authorize 是前端頁面，不轉）
+      "/mcp": { target: api },
+      "/oauth/register": { target: api },
+      "/oauth/token": { target: api },
+      "/.well-known": { target: api },
+      "/llms.txt": { target: api },
     },
   },
   build: {

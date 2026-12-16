@@ -1,6 +1,15 @@
 /** 帳號與 session。擁有者：整合者。 */
 import { sql } from "drizzle-orm";
-import { customType, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  customType,
+  index,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { ROLES, USER_STATUSES } from "@class/shared/permissions";
 
 export const bytea = customType<{ data: Buffer; driverData: Buffer | Uint8Array }>({
@@ -54,4 +63,46 @@ export const sessions = pgTable(
       .default(sql`now()`),
   },
   (t) => [index("sessions_user_id_idx").on(t.userId)],
+);
+
+/** 透過 OAuth 動態註冊（或 Client ID Metadata Document）連進來的 AI 工具 */
+export const oauthClients = pgTable("oauth_clients", {
+  /** 動態註冊時是隨機字串；用 metadata document 時是那份文件的 https 網址 */
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  redirectUris: text("redirect_uris").array().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
+ * 使用者授權某個 AI 工具代表自己操作：一筆就是一個連線，可以在「AI 連線」頁撤銷。
+ * 授權碼、access token、refresh token 都只存 SHA-256 雜湊。
+ */
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeHash: bytea("code_hash"),
+    codeChallenge: text("code_challenge"),
+    redirectUri: text("redirect_uri"),
+    codeExpiresAt: timestamp("code_expires_at", { withTimezone: true }),
+    accessHash: bytea("access_hash"),
+    accessExpiresAt: timestamp("access_expires_at", { withTimezone: true }),
+    refreshHash: bytea("refresh_hash"),
+    refreshExpiresAt: timestamp("refresh_expires_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("oauth_grants_user_id_idx").on(t.userId),
+    uniqueIndex("oauth_grants_code_hash_idx").on(t.codeHash),
+    uniqueIndex("oauth_grants_access_hash_idx").on(t.accessHash),
+    uniqueIndex("oauth_grants_refresh_hash_idx").on(t.refreshHash),
+  ],
 );

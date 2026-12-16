@@ -250,6 +250,18 @@ function HomePage() {
           </Link>
         ))}
       </div>
+      <Link
+        to="/agents"
+        className="group flex flex-wrap items-center justify-between gap-3 rounded-card bg-surface p-4 transition-transform hover:-translate-y-0.5 sm:p-6"
+      >
+        <div className="min-w-0">
+          <h2 className="text-lg font-extrabold tracking-[-0.01em] sm:text-xl">AI 連線</h2>
+          <p className="mt-1 text-xs text-ink-muted sm:text-sm">
+            把網站加進 Claude、ChatGPT 等 AI，用對話查空教室、預約、排課。
+          </p>
+        </div>
+        <IconArrowUpRight className="opacity-70 group-hover:opacity-100" size={18} />
+      </Link>
     </div>
   );
 }

@@ -11,10 +11,13 @@ import { secureHeaders } from "hono/secure-headers";
 import type { ApiErrorBody } from "@class/shared/errors";
 import { createLineClient, type LineClient } from "./auth/line.ts";
 import { csrfMiddleware, sessionMiddleware } from "./auth/middleware.ts";
+import { oauthPublicRoutes } from "./auth/oauth.ts";
 import { AppError } from "./core/errors.ts";
 import type { AppEnv } from "./core/http.ts";
 import type { Db } from "./db/client.ts";
 import type { Config } from "./env.ts";
+import { llmsTxt } from "./mcp/llms.ts";
+import { createMcpRoutes } from "./mcp/server.ts";
 import { apiRoutes } from "./routes.ts";
 
 // 沒有自訂訊息的驗證錯誤也用繁體中文（例如「無效的 UUID」）
@@ -51,6 +54,17 @@ export function createApp(deps: AppDeps) {
   app.all("/api/*", (c) => {
     const body: ApiErrorBody = { error: { code: "NOT_FOUND", message: "找不到這個 API" } };
     return c.json(body, 404);
+  });
+
+  // AI 工具：OAuth 探索與換 token、MCP 伺服器、給 agent 讀的說明
+  app.route("/", oauthPublicRoutes);
+  app.route(
+    "/",
+    createMcpRoutes((url, init) => app.request(url, init)),
+  );
+  app.get("/llms.txt", (c) => {
+    c.header("content-type", "text/plain; charset=utf-8");
+    return c.body(llmsTxt(deps.config.appOrigin));
   });
 
   app.use(

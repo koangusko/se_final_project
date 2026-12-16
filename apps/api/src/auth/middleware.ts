@@ -7,11 +7,14 @@ import {
   readViewAsCookie,
   writeSessionCookie,
 } from "./cookies.ts";
+import { bearerToken, validateAccessToken } from "./oauth.ts";
 import { validateSessionToken } from "./session.ts";
 
 /**
  * 讀 session cookie，把登入者放進 c.var.user。不擋任何請求，擋人用 core/guards.ts。
  * 管理員切換檢視身分時，c.var.user 換成切換後的身分（訪客是 null），實際帳號在 c.var.realUser。
+ * 沒有 session cookie 但帶了 AI 工具的 access token（Authorization: Bearer）時，以授權的使用者身分處理，
+ * 這時 sessionId 是 null，不套用切換檢視身分。
  */
 export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   c.set("user", null);
@@ -28,6 +31,17 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
       if (result.refreshed) writeSessionCookie(c, token, result.expiresAt);
     } else {
       clearSessionCookie(c);
+    }
+  } else {
+    const access = bearerToken(c.req.header("authorization"));
+    if (access) {
+      const user = await validateAccessToken(c.var.db, access);
+      if (user) {
+        c.set("user", user);
+        c.set("realUser", user);
+      }
+      await next();
+      return;
     }
   }
 

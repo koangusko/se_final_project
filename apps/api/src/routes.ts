@@ -4,6 +4,7 @@
  */
 import { Hono } from "hono";
 import { adminUserRoutes } from "./admin/users.ts";
+import { oauthApiRoutes } from "./auth/oauth.ts";
 import { authRoutes } from "./auth/routes.ts";
 import type { AppEnv } from "./core/http.ts";
 import { occupancyRoutes } from "./core/occupancy-routes.ts";
@@ -19,6 +20,7 @@ export const apiRoutes = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
   .route("/auth", authRoutes)
+  .route("/oauth", oauthApiRoutes)
   .route("/admin/users", adminUserRoutes)
   .route("/occupancy", occupancyRoutes)
   .route("/rooms", roomOptionRoutes)
