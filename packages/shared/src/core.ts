@@ -50,6 +50,30 @@ export type UpdateUserRoleInput = z.infer<typeof UpdateUserRoleInput>;
 export const DevLoginInput = z.object({ as: z.enum(["admin", "teacher", "user", "pending"]) });
 export type DevLoginInput = z.infer<typeof DevLoginInput>;
 
+/**
+ * 管理員「切換檢視身分」：暫時以較低的身分使用網站，看其他人看到的畫面。
+ * guest 是訪客（等同沒登入）。只影響這個瀏覽器，帳號本身的角色不變。
+ */
+export const VIEW_AS_ROLES = ["teacher", "user", "guest"] as const;
+export type ViewAsRole = (typeof VIEW_AS_ROLES)[number];
+
+export const VIEW_AS_LABELS: Record<ViewAsRole, string> = {
+  teacher: "教師",
+  user: "一般使用者",
+  guest: "訪客",
+};
+
+/** PUT /api/auth/view-as：as 為 null 表示回到管理員身分 */
+export const ViewAsInput = z.object({ as: z.enum(VIEW_AS_ROLES).nullable() });
+export type ViewAsInput = z.infer<typeof ViewAsInput>;
+
+/** 正在切換檢視身分時，/api/auth/me 多帶這個欄位；沒有切換時是 null */
+export interface ViewAsDto {
+  as: ViewAsRole;
+  /** 本人（管理員）的名字，訪客模式下 user 是 null，用這個顯示是誰在檢視 */
+  realName: string;
+}
+
 /** 目前登入者。沒登入時 /api/auth/me 回傳 { user: null } */
 export interface MeDto {
   id: string;

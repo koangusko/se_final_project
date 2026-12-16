@@ -1,21 +1,44 @@
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../core/http.ts";
-import { clearSessionCookie, readSessionCookie, writeSessionCookie } from "./cookies.ts";
+import {
+  clearSessionCookie,
+  clearViewAsCookie,
+  readSessionCookie,
+  readViewAsCookie,
+  writeSessionCookie,
+} from "./cookies.ts";
 import { validateSessionToken } from "./session.ts";
 
-/** 讀 session cookie，把登入者放進 c.var.user。不擋任何請求，擋人用 core/guards.ts */
+/**
+ * 讀 session cookie，把登入者放進 c.var.user。不擋任何請求，擋人用 core/guards.ts。
+ * 管理員切換檢視身分時，c.var.user 換成切換後的身分（訪客是 null），實際帳號在 c.var.realUser。
+ */
 export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   c.set("user", null);
+  c.set("realUser", null);
+  c.set("viewAs", null);
   c.set("sessionId", null);
   const token = readSessionCookie(c);
   if (token) {
     const result = await validateSessionToken(c.var.db, token);
     if (result) {
       c.set("user", result.user);
+      c.set("realUser", result.user);
       c.set("sessionId", result.sessionId);
       if (result.refreshed) writeSessionCookie(c, token, result.expiresAt);
     } else {
       clearSessionCookie(c);
+    }
+  }
+
+  const viewAs = readViewAsCookie(c);
+  if (viewAs) {
+    const real = c.var.realUser;
+    if (real && real.role === "admin" && real.status === "approved") {
+      c.set("viewAs", viewAs);
+      c.set("user", viewAs === "guest" ? null : { ...real, role: viewAs });
+    } else {
+      clearViewAsCookie(c);
     }
   }
   await next();

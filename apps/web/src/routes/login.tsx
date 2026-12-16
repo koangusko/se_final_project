@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { DevLoginInput } from "@class/shared/core";
 import { Button, Card, ErrorBlock, InlineError } from "../components/ui/index.ts";
 import { api, unwrap } from "../lib/api.ts";
-import { authConfigQuery, lineLoginUrl, meQuery } from "../lib/auth.ts";
+import { authConfigQuery, lineLoginUrl, loadMe } from "../lib/auth.ts";
 import { cn } from "../lib/cn.ts";
 import { IconBuilding, IconCalendar, IconDoc } from "../components/icons.tsx";
 
@@ -21,7 +21,7 @@ export const Route = createFileRoute("/login")({
     error: z.string().optional(),
   }),
   beforeLoad: async ({ context, search }) => {
-    const me = await context.queryClient.ensureQueryData(meQuery);
+    const me = await loadMe(context);
     if (me?.status === "approved") throw redirect({ href: search.redirect ?? "/" });
     if (me) throw redirect({ to: "/register" });
   },

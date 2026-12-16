@@ -1,4 +1,4 @@
-/** 預約詳細（B5、B8）：教室、時間、用途、人數、物品、審核意見、歷程；可以取消時有「取消預約」。 */
+/** 預約詳細（B5、B8）：借用事由與退件原因在最上方，接著是時間、人數、物品、審核意見、歷程；可以取消時有「取消預約」。 */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
@@ -101,14 +101,27 @@ function BookingDetailPage() {
                 <span className="text-sm text-ink-muted">等待管理員審核</span>
               )}
             </div>
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-ink-muted">借用事由</p>
+              <p className="mt-1 text-xl leading-snug font-extrabold break-words whitespace-pre-line">
+                {b.purpose}
+              </p>
+            </div>
+            {b.status === "rejected" && b.reviewNote && (
+              <div className="mb-4 rounded-control bg-danger-soft px-3.5 py-3">
+                <p className="text-xs font-semibold text-danger">退件原因</p>
+                <p className="mt-1 font-bold break-words whitespace-pre-line">{b.reviewNote}</p>
+              </div>
+            )}
             <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-3 text-sm [&_dd]:font-semibold">
               <Row label="借用人">{b.user.name}</Row>
-              <Row label="用途">{b.purpose}</Row>
               <Row label="人數">{b.attendeeCount ?? "—"}</Row>
               <Row label="借用物品">{itemsText(b)}</Row>
               <Row label="申請時間">{formatDateTime(b.createdAt)}</Row>
               {b.reviewedAt && <Row label="審核時間">{formatDateTime(b.reviewedAt)}</Row>}
-              {b.reviewNote && <Row label="審核意見">{b.reviewNote}</Row>}
+              {b.reviewNote && b.status !== "rejected" && (
+                <Row label="審核意見">{b.reviewNote}</Row>
+              )}
               {b.checkedOutAt && <Row label="借出時間">{formatDateTime(b.checkedOutAt)}</Row>}
               {b.returnedAt && <Row label="歸還時間">{formatDateTime(b.returnedAt)}</Row>}
             </dl>

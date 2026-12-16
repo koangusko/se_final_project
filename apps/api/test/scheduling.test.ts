@@ -5,6 +5,9 @@
 import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { semesterDates } from "@class/shared/scheduling";
+import { todayInTaipei } from "@class/shared/time";
+import { semesterFor } from "../src/modules/scheduling/semester.ts";
 import { courses, courseSessions } from "../src/db/schema/index.ts";
 import { insertBooking, insertCourse, insertRoom, insertSession } from "./fixtures.ts";
 import { createTestContext, type TestContext } from "./helpers.ts";
@@ -650,5 +653,93 @@ describe("C7 拖拉調整", () => {
     expect(await after.json()).toMatchObject({
       conflicts: [{ kind: "room_course", a: { id: aId }, b: { id: bId } }],
     });
+  });
+});
+
+describe("整學期每週上課", () => {
+  it("wholeSemester 從指定日期每週一次到學期結束，跳過停課日", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const res = await t.request(sessionsUrl(course.id), {
+      as: teacher,
+      json: { date: "2026-12-04", startTime: "09:10", endTime: "11:00", wholeSemester: true },
+    });
+    expect(res.status).toBe(201);
+    const { sessions } = (await res.json()) as { sessions: { startsAt: string }[] };
+    // 1151 學期到 12/26，12/25 停課
+    expect(sessions.map((s) => s.startsAt.slice(0, 10))).toEqual([
+      "2026-12-04",
+      "2026-12-11",
+      "2026-12-18",
+    ]);
+  });
+
+  it("日期之後沒有登錄的學期時 wholeSemester 回 400", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    const res = await t.request(sessionsUrl(course.id), {
+      as: teacher,
+      json: { date: "2099-01-05", startTime: "09:10", endTime: "11:00", wholeSemester: true },
+    });
+    expect(res.status).toBe(400);
+  });
+
+  // 依今天所在的學期計算；還沒有登錄學期行事曆時略過
+  const today = todayInTaipei();
+  const semester = semesterFor(today);
+  const tuesdays = semester ? semesterDates(semester, 2, today).length : 0;
+  it.runIf(semester !== null)(
+    "建立課程時帶 weekly 會排好整學期的時段，課程有每週固定時間",
+    async () => {
+      const teacher = await t.createUser({ role: "teacher" });
+      const room = await insertRoom(t.db);
+      const res = await t.request(coursesUrl, {
+        as: teacher,
+        json: {
+          name: "整學期的課",
+          preferredRoomId: room.id,
+          weekly: [{ weekday: 2, startTime: "13:10", endTime: "15:00" }],
+        },
+      });
+      expect(res.status).toBe(201);
+      const { course } = (await res.json()) as { course: { id: string } };
+      const detail = await t.request(`${coursesUrl}/${course.id}`, { as: teacher });
+      expect(await detail.json()).toMatchObject({
+        course: {
+          sessionCount: tuesdays,
+          // 只剩一次週二時不算每週固定
+          weekly:
+            tuesdays >= 2
+              ? [
+                  {
+                    weekday: 2,
+                    startTime: "13:10",
+                    endTime: "15:00",
+                    room: { id: room.id },
+                    count: tuesdays,
+                  },
+                ]
+              : [],
+        },
+      });
+    },
+  );
+
+  it("每週固定時間只列出現兩次以上的時段", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const course = await insertCourse(t.db, { createdBy: teacher.id, teacherId: teacher.id });
+    await t.request(sessionsUrl(course.id), {
+      as: teacher,
+      json: { date: "2026-11-30", startTime: "09:00", endTime: "10:00", repeatWeeks: 3 },
+    });
+    await t.request(sessionsUrl(course.id), {
+      as: teacher,
+      json: { date: "2026-12-02", startTime: "14:00", endTime: "15:00" },
+    });
+    const res = await t.request(`${coursesUrl}/${course.id}`, { as: teacher });
+    const { course: dto } = (await res.json()) as { course: { weekly: unknown[] } };
+    expect(dto.weekly).toEqual([
+      { weekday: 1, startTime: "09:00", endTime: "10:00", room: null, count: 3 },
+    ]);
   });
 });

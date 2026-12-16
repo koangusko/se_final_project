@@ -18,7 +18,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
-import { addDays, DateStrSchema, toInstant, weekStartOf } from "@class/shared/time";
+import { semesterDates } from "@class/shared/scheduling";
+import { DateStrSchema, toInstant } from "@class/shared/time";
 import { createDb } from "../db/client.ts";
 import { courseSessions, courses, rooms, users } from "../db/schema/index.ts";
 import { loadConfig } from "../env.ts";
@@ -61,17 +62,7 @@ const { courses: imported, warnings } = buildImport(snapshot.rows, new Set(roomI
 for (const w of warnings) console.warn(`警告：${w}`);
 
 /** 每週固定時段 -> 學期內每一次上課的日期（跳過停課日） */
-function datesFor(weekday: number): string[] {
-  const out: string[] = [];
-  for (
-    let d = addDays(weekStartOf(calendar.classStart), weekday - 1);
-    d <= calendar.classEnd;
-    d = addDays(d, 7)
-  ) {
-    if (d >= calendar.classStart && !holidays.has(d)) out.push(d);
-  }
-  return out;
-}
+const datesFor = (weekday: number) => semesterDates(calendar, weekday);
 
 const sessionCount = imported.reduce(
   (n, c) => n + c.blocks.reduce((m, b) => m + datesFor(b.weekday).length, 0),

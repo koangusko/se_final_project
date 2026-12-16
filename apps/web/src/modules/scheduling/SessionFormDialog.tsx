@@ -5,9 +5,10 @@ import {
   SCHEDULE_END_TIME,
   SCHEDULE_START_TIME,
   SCHEDULE_STEP_MINUTES,
+  semesterDates,
   type SessionDto,
 } from "@class/shared/scheduling";
-import { taipeiParts, todayInTaipei } from "@class/shared/time";
+import { formatDate, taipeiParts, todayInTaipei, toInstant } from "@class/shared/time";
 import {
   Button,
   Dialog,
@@ -20,7 +21,7 @@ import {
   Textarea,
 } from "../../components/ui/index.ts";
 import { api, ApiError, unwrap } from "../../lib/api.ts";
-import { activeRoomsQuery, schedulingKey } from "./queries.ts";
+import { activeRoomsQuery, schedulingKey, semesterQuery } from "./queries.ts";
 import { roomLabel } from "./roomLabel.ts";
 
 export function SessionFormDialog({
@@ -44,7 +45,13 @@ export function SessionFormDialog({
   const [selectedRoom, setSelectedRoom] = useState(
     session ? (session.room?.id ?? "") : "preferred",
   );
-  const [repeatWeeks, setRepeatWeeks] = useState("1");
+  const [repeat, setRepeat] = useState<"semester" | "weeks" | "once">("semester");
+  const [repeatWeeks, setRepeatWeeks] = useState("2");
+  const semester = useQuery({ ...semesterQuery(date), enabled: !session && date !== "" });
+  const semesterDays =
+    semester.data && date
+      ? semesterDates(semester.data, taipeiParts(toInstant(date, "12:00")).weekday, date)
+      : [];
   const [note, setNote] = useState(session?.note ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useMutation({
@@ -88,7 +95,8 @@ export function SessionFormDialog({
       date,
       startTime,
       endTime,
-      repeatWeeks: Number(repeatWeeks),
+      repeatWeeks: repeat === "weeks" ? Number(repeatWeeks) : 1,
+      wholeSemester: repeat === "semester",
       note,
       roomId: selectedRoom === "preferred" ? undefined : selectedRoom || null,
     });
@@ -183,7 +191,39 @@ export function SessionFormDialog({
         </Field>
         <InlineError error={rooms.error} />
         {!session && (
-          <Field label="每週重複次數" hint="包含第一次上課，最多 18 次" error={errors.repeatWeeks}>
+          <Field
+            label="重複"
+            error={errors.wholeSemester}
+            hint={
+              repeat !== "semester"
+                ? undefined
+                : semester.isPending
+                  ? "正在讀取學期行事曆"
+                  : semester.data && semesterDays.length > 0
+                    ? `每週一次到 ${formatDate(semester.data.classEnd)}，共 ${semesterDays.length} 次，停課日自動跳過`
+                    : "這個日期之後沒有登錄的學期，請改用「每週，指定次數」"
+            }
+          >
+            {(props) => (
+              <Select
+                {...props}
+                value={repeat}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "semester" || value === "weeks" || value === "once") {
+                    setRepeat(value);
+                  }
+                }}
+              >
+                <option value="semester">每週，到學期結束</option>
+                <option value="weeks">每週，指定次數</option>
+                <option value="once">只有這一次</option>
+              </Select>
+            )}
+          </Field>
+        )}
+        {!session && repeat === "weeks" && (
+          <Field label="重複次數" hint="包含第一次上課，最多 18 次" error={errors.repeatWeeks}>
             {(props) => (
               <Input
                 {...props}

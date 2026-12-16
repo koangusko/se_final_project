@@ -2,17 +2,15 @@
 import { z } from "zod";
 import type { UserRef } from "./core.ts";
 import type { RoomRef } from "./space.ts";
-import { DateStrSchema, TimeStrSchema, timeToMinutes } from "./time.ts";
-
-export const CourseInput = z.object({
-  code: z.string().trim().max(20).nullable().default(null),
-  name: z.string().trim().min(1, "請填課程名稱").max(100),
-  /** 只有管理員能指定；教師建立時後端一律設成自己 */
-  teacherId: z.uuid().nullable().optional(),
-  preferredRoomId: z.uuid().nullable().default(null),
-  description: z.string().max(2000).default(""),
-});
-export type CourseInput = z.infer<typeof CourseInput>;
+import {
+  addDays,
+  DateStrSchema,
+  TimeStrSchema,
+  timeToMinutes,
+  weekdayLabel,
+  weekStartOf,
+  type DateStr,
+} from "./time.ts";
 
 /**
  * PATCH /courses/:id：只送要改的欄位。
@@ -58,6 +56,32 @@ const stepMessage = {
   path: ["startTime"],
 };
 
+/** 每週固定上課的一個時段（weekday：1 = 週一 ... 7 = 週日） */
+export const WeeklySlotInput = z
+  .object({
+    weekday: z.int().min(1, "請選星期").max(7),
+    startTime: TimeStrSchema,
+    endTime: TimeStrSchema,
+    /** null 表示還沒排教室；省略時用課程的偏好教室 */
+    roomId: z.uuid().nullable().optional(),
+  })
+  .refine(timeRange, { message: "結束時間要晚於開始時間", path: ["endTime"] })
+  .refine(withinScheduleHours, hoursMessage)
+  .refine(onStep, stepMessage);
+export type WeeklySlotInput = z.infer<typeof WeeklySlotInput>;
+
+export const CourseInput = z.object({
+  code: z.string().trim().max(20).nullable().default(null),
+  name: z.string().trim().min(1, "請填課程名稱").max(100),
+  /** 只有管理員能指定；教師建立時後端一律設成自己 */
+  teacherId: z.uuid().nullable().optional(),
+  preferredRoomId: z.uuid().nullable().default(null),
+  description: z.string().max(2000).default(""),
+  /** 建立時一起排的每週固定時段：從今天（或學期開始日）起到學期結束每週一次，跳過停課日 */
+  weekly: z.array(WeeklySlotInput).max(7).default([]),
+});
+export type CourseInput = z.infer<typeof CourseInput>;
+
 export const CreateSessionsInput = z
   .object({
     date: z.iso.date(),
@@ -67,6 +91,8 @@ export const CreateSessionsInput = z
     roomId: z.uuid().nullable().optional(),
     /** 從 date 起每週同一時間重複幾次（含第一次） */
     repeatWeeks: z.int().min(1).max(18).default(1),
+    /** true：從 date 起每週一次到學期結束（跳過停課日），忽略 repeatWeeks */
+    wholeSemester: z.boolean().default(false),
     note: z.string().trim().max(200).optional(),
   })
   .refine(timeRange, { message: "結束時間要晚於開始時間", path: ["endTime"] })
@@ -122,6 +148,22 @@ export interface CourseDto {
   preferredRoom: RoomRef | null;
   description: string;
   sessionCount: number;
+  /** 每週固定的上課時間（同一星期、時間、教室出現兩次以上才算），依星期與時間排序 */
+  weekly: WeeklyPattern[];
+}
+
+export interface WeeklyPattern {
+  weekday: number;
+  startTime: string;
+  endTime: string;
+  room: RoomRef | null;
+  /** 這個固定時段一共幾次 */
+  count: number;
+}
+
+/** 例：週二 13:10–15:00 管228 */
+export function weeklyLabel(p: Omit<WeeklyPattern, "count">): string {
+  return `週${weekdayLabel(p.weekday)} ${p.startTime}–${p.endTime}${p.room ? ` ${p.room.code}` : ""}`;
 }
 
 /** 顯示用的教師名稱：有帳號用帳號名稱，否則用匯入的姓名 */
@@ -167,4 +209,32 @@ export interface ConflictDto {
   b: ConflictSide;
   room: RoomRef | null;
   teacher: UserRef | null;
+}
+
+/** 學期行事曆：上課起訖日與停課日 */
+export const SemesterCalendar = z.object({
+  semester: z.string(),
+  classStart: DateStrSchema,
+  classEnd: DateStrSchema,
+  holidays: z.array(z.object({ date: DateStrSchema, name: z.string() })),
+});
+export type SemesterCalendar = z.infer<typeof SemesterCalendar>;
+
+/** 從 from 起（含，早於開學日時從開學日起）到學期結束，每週 weekday 的上課日期，跳過停課日 */
+export function semesterDates(
+  calendar: SemesterCalendar,
+  weekday: number,
+  from: DateStr = calendar.classStart,
+): DateStr[] {
+  const start = from > calendar.classStart ? from : calendar.classStart;
+  const holidays = new Set(calendar.holidays.map((h) => h.date));
+  const out: DateStr[] = [];
+  for (
+    let d = addDays(weekStartOf(start), weekday - 1);
+    d <= calendar.classEnd;
+    d = addDays(d, 7)
+  ) {
+    if (d >= start && !holidays.has(d)) out.push(d);
+  }
+  return out;
 }

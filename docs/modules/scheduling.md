@@ -35,7 +35,16 @@
 
 - **課程（course）**：課名、課號、授課教師、希望的教室。
 - **時段（session）**：某一天的某段時間，在某間教室上這門課。一門課有多個時段。需求說的「登記想排課的時段（日期、區間、希望的教室）」就是建立時段。
-- 時段可以一次建立「每週重複 N 次」（`repeatWeeks`）。
+- 時段可以一次建立「每週重複 N 次」（`repeatWeeks`），或「每週到學期結束」（`wholeSemester`）。
+- **每週上課時間**（`CourseDto.weekly`）：同一星期、時間、教室的時段出現兩次以上，就列為這門課的每週固定時間。課程清單顯示這一欄，也可以依星期與時間查詢。
+
+## 整學期每週上課
+
+- 學期行事曆是 `apps/api/src/cli/seed-data/calendar-<學期>.json`（上課起訖日與停課日），後端啟動時讀進來（`modules/scheduling/semester.ts`）。
+- 「整學期」= 從指定日期（建立課程時是今天，早於開學日時從開學日）起，每週同一天到 `classEnd`，跳過停課日（`semesterDates`）。
+- 新增課程的表單有「每週上課時間」（星期、開始、結束、教室，可以多列），星期留空的列不送出。沒有登錄學期行事曆時回 400，請使用者改到課程頁新增時段。
+- 新增時段的「重複」：每週到學期結束（預設）、每週指定次數、只有這一次。
+- 課程清單的查詢：關鍵字比對課名、課號、教師、系所、希望的教室與每週上課時間（例如「週二」「管228」），另有「每週上課」的星期下拉。
 
 ## API 一覽
 
@@ -45,12 +54,13 @@
 | ------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | `GET /courses?mine=1`                             | `course.view`                 | `{ courses: CourseDto[] }`。`mine=1` 只回自己教的課；管理員不帶參數看全部                                                                | C1     |
 | `GET /courses/:id`                                | `course.view`                 | `{ course: CourseDto, sessions: SessionDto[] }`                                                                                          | C1     |
-| `POST /courses`                                   | `course.create`               | body `CourseInput` → 201。教師建立時 `teacherId` 強制為自己，管理員可指定或留空                                                          | C1     |
+| `POST /courses`                                   | `course.create`               | body `CourseInput` → 201。教師建立時 `teacherId` 強制為自己，管理員可指定或留空；`weekly` 有值時同時排好整學期的時段                     | C1     |
 | `PATCH /courses/:id`                              | `canEditCourse`               | 改課名、課號、希望的教室、說明。教師不能改 `teacherId`                                                                                   | C1     |
 | `DELETE /courses/:id`                             | `canEditCourse`               | 連同時段一起刪 → `{ ok: true }`                                                                                                          | C1     |
 | `PUT /courses/:id/teacher`                        | `course.manageAll`            | body `AssignTeacherInput`                                                                                                                | C5     |
 | `GET /teachers`                                   | `course.manageAll`            | `{ teachers: UserRef[] }`：已核准的教師（給指派下拉選單用）                                                                              | C5     |
-| `POST /courses/:id/sessions`                      | `canEditCourse`               | body `CreateSessionsInput` → 201 `{ sessions }`；`roomId` 省略時用課程的希望教室                                                         | C3     |
+| `POST /courses/:id/sessions`                      | `canEditCourse`               | body `CreateSessionsInput` → 201 `{ sessions }`；`roomId` 省略時用課程的希望教室；`wholeSemester` 為 true 時排到學期結束                 | C3     |
+| `GET /semester?date`                              | `course.view`                 | `{ semester: SemesterCalendar \| null }`：`date`（預設今天）所在的學期，不在學期內時是下一個學期                                         |        |
 | `PATCH /sessions/:id`                             | `canEditCourse`（看所屬課程） | body `UpdateSessionInput`；拖拉也用這個                                                                                                  | C3、C7 |
 | `DELETE /sessions/:id`                            | `canEditCourse`               |                                                                                                                                          | C3     |
 | `GET /calendar?week&roomId&teacherId&teacherName` | `course.view`                 | `{ sessions: SessionDto[] }`：該週（週一起 7 天）所有 `scheduled` 時段；`teacherName` 比對未指派帳號的匯入課程（合授課符合其中一位即可） | C4     |

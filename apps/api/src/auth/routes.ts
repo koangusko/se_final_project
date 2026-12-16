@@ -2,19 +2,28 @@
 import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import { DevLoginInput, RegisterInput, type AuthConfigDto, type MeDto } from "@class/shared/core";
+import {
+  DevLoginInput,
+  RegisterInput,
+  ViewAsInput,
+  type AuthConfigDto,
+  type MeDto,
+  type ViewAsDto,
+} from "@class/shared/core";
 import type { Role, UserStatus } from "@class/shared/permissions";
 import { users } from "../db/schema/index.ts";
-import { forbidden, invalidState } from "../core/errors.ts";
+import { forbidden, invalidState, notApproved, unauthenticated } from "../core/errors.ts";
 import { requireUser } from "../core/guards.ts";
 import type { AppEnv } from "../core/http.ts";
 import { validate } from "../core/validate.ts";
 import {
   clearSessionCookie,
+  clearViewAsCookie,
   safeRedirectPath,
   takeOAuthCookie,
   writeOAuthCookie,
   writeSessionCookie,
+  writeViewAsCookie,
 } from "./cookies.ts";
 import { pkceChallenge, randomToken } from "./line.ts";
 import { createSession, invalidateSession } from "./session.ts";
@@ -38,7 +47,22 @@ export const authRoutes = new Hono<AppEnv>()
 
   .get("/me", (c) => {
     const user: MeDto | null = c.var.user ? toMeDto(c.var.user) : null;
-    return c.json({ user });
+    const real = c.var.realUser;
+    const viewAs: ViewAsDto | null =
+      c.var.viewAs && real ? { as: c.var.viewAs, realName: real.name ?? real.displayName } : null;
+    return c.json({ user, viewAs });
+  })
+
+  /** 管理員切換檢視身分（只影響這個瀏覽器）；as 為 null 回到管理員 */
+  .put("/view-as", validate("json", ViewAsInput), (c) => {
+    const real = c.var.realUser;
+    if (!real) throw unauthenticated();
+    if (real.status !== "approved") throw notApproved();
+    if (real.role !== "admin") throw forbidden("只有管理員可以切換檢視身分");
+    const { as } = c.req.valid("json");
+    if (as) writeViewAsCookie(c, as);
+    else clearViewAsCookie(c);
+    return c.json({ viewAs: as });
   })
 
   .get("/line/login", validate("query", z.object({ redirect: z.string().optional() })), (c) => {
@@ -88,6 +112,7 @@ export const authRoutes = new Hono<AppEnv>()
 
     const session = await createSession(c.var.db, user.id);
     writeSessionCookie(c, session.token, session.expiresAt);
+    clearViewAsCookie(c);
     const next = user.status === "approved" ? saved.redirect : "/register";
     return c.redirect(next, 302);
   })
@@ -95,6 +120,7 @@ export const authRoutes = new Hono<AppEnv>()
   .post("/logout", async (c) => {
     if (c.var.sessionId) await invalidateSession(c.var.db, c.var.sessionId);
     clearSessionCookie(c);
+    clearViewAsCookie(c);
     return c.json({ ok: true });
   })
 
@@ -146,6 +172,7 @@ export const authRoutes = new Hono<AppEnv>()
     if (!user) throw new Error("dev user upsert failed");
     const session = await createSession(c.var.db, user.id);
     writeSessionCookie(c, session.token, session.expiresAt);
+    clearViewAsCookie(c);
     const me: MeDto = {
       id: user.id,
       name: user.name,

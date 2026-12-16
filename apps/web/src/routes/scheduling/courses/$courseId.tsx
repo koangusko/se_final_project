@@ -20,6 +20,7 @@ import { api, unwrap } from "../../../lib/api.ts";
 import { requireApproved } from "../../../lib/auth.ts";
 import { useNow } from "../../../lib/use-now.ts";
 import { CourseFormDialog } from "../../../modules/scheduling/CourseFormDialog.tsx";
+import { WeeklyText } from "../../../modules/scheduling/CourseSearch.tsx";
 import { SessionFormDialog } from "../../../modules/scheduling/SessionFormDialog.tsx";
 import { courseQuery, schedulingKey } from "../../../modules/scheduling/queries.ts";
 
@@ -102,6 +103,12 @@ function CoursePage() {
             <dt className="text-sm text-ink-muted">希望的教室</dt>
             <dd>{course.preferredRoom?.name ?? "未指定"}</dd>
           </div>
+          <div className="sm:col-span-2">
+            <dt className="text-sm text-ink-muted">每週上課</dt>
+            <dd>
+              <WeeklyText course={course} />
+            </dd>
+          </div>
           {course.description && (
             <div className="sm:col-span-2">
               <dt className="text-sm text-ink-muted">說明</dt>
@@ -115,7 +122,13 @@ function CoursePage() {
         actions={canEdit && <Button onClick={() => setSessionForm("new")}>新增時段</Button>}
       >
         {sessions.length === 0 ? (
-          <EmptyState title="目前沒有上課時段" />
+          <EmptyState
+            title="目前沒有上課時段"
+            {...(canEdit && {
+              description: "按「新增時段」設定日期、時間與教室，課程才會出現在週曆上。",
+              action: <Button onClick={() => setSessionForm("new")}>新增時段</Button>,
+            })}
+          />
         ) : shown.length === 0 ? (
           <EmptyState title="接下來沒有上課時段" />
         ) : (

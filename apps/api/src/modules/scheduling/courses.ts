@@ -1,7 +1,8 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { UserRef } from "@class/shared/core";
 import { canEditCourse, type Actor } from "@class/shared/permissions";
-import type { CourseDto } from "@class/shared/scheduling";
+import type { CourseDto, WeeklyPattern } from "@class/shared/scheduling";
+import { taipeiParts } from "@class/shared/time";
 import { forbidden, notFound, validationError } from "../../core/errors.ts";
 import type { Db } from "../../db/client.ts";
 import { courses, courseSessions, rooms, users } from "../../db/schema/index.ts";
@@ -28,11 +29,62 @@ export async function listCourses(db: Db, filter?: ReturnType<typeof eq>): Promi
     .leftJoin(rooms, eq(courses.preferredRoomId, rooms.id))
     .where(filter)
     .orderBy(asc(courses.code), asc(courses.name), asc(courses.id));
+  const weekly = await weeklyPatterns(db, filter ? rows.map((course) => course.id) : undefined);
   return rows.map(({ teacher, ...course }) =>
     Object.assign(course, {
       teacher: teacher ? { id: teacher.id, name: teacher.name ?? teacher.lineDisplayName } : null,
+      weekly: weekly.get(course.id) ?? [],
     }),
   );
+}
+
+/** 各課程每週固定的上課時間：同一星期、時間、教室出現兩次以上 */
+async function weeklyPatterns(db: Db, courseIds: string[] | undefined) {
+  const result = new Map<string, WeeklyPattern[]>();
+  if (courseIds?.length === 0) return result;
+  const sessions = await db
+    .select({
+      courseId: courseSessions.courseId,
+      startsAt: courseSessions.startsAt,
+      endsAt: courseSessions.endsAt,
+      room: { id: rooms.id, code: rooms.code, name: rooms.name },
+    })
+    .from(courseSessions)
+    .leftJoin(rooms, eq(courseSessions.roomId, rooms.id))
+    .where(
+      and(
+        eq(courseSessions.status, "scheduled"),
+        courseIds ? inArray(courseSessions.courseId, courseIds) : undefined,
+      ),
+    );
+  const groups = new Map<string, WeeklyPattern & { courseId: string }>();
+  for (const session of sessions) {
+    const start = taipeiParts(session.startsAt);
+    const endTime = taipeiParts(session.endsAt).time;
+    const key = [session.courseId, start.weekday, start.time, endTime, session.room?.id].join("|");
+    const group = groups.get(key);
+    if (group) group.count += 1;
+    else {
+      groups.set(key, {
+        courseId: session.courseId,
+        weekday: start.weekday,
+        startTime: start.time,
+        endTime,
+        room: session.room,
+        count: 1,
+      });
+    }
+  }
+  for (const { courseId, ...pattern } of groups.values()) {
+    if (pattern.count < 2) continue;
+    const list = result.get(courseId) ?? [];
+    list.push(pattern);
+    result.set(courseId, list);
+  }
+  for (const list of result.values()) {
+    list.sort((a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime));
+  }
+  return result;
 }
 
 export async function getCourse(db: Db, id: string): Promise<CourseDto> {

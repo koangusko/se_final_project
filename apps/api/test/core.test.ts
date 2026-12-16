@@ -102,6 +102,64 @@ describe("註冊與審核", () => {
   });
 });
 
+const switchTo = async (as: string | null, cookie: string) => {
+  const res = await t.request("/api/auth/view-as", {
+    method: "PUT",
+    json: { as },
+    headers: { cookie },
+  });
+  return { res, cookie: [cookie, cookiesOf(res)].filter(Boolean).join("; ") };
+};
+const meOf = async (cookie: string) =>
+  (await (await t.request("/api/auth/me", { headers: { cookie } })).json()) as {
+    user: { role: string } | null;
+    viewAs: { as: string; realName: string } | null;
+  };
+
+describe("管理員切換檢視身分", () => {
+  it("切成教師後以教師權限判斷，切回來恢復管理員", async () => {
+    const admin = await t.createUser({ role: "admin", name: "院辦" });
+    const asTeacher = await switchTo("teacher", admin.cookie);
+    expect(asTeacher.res.status).toBe(200);
+    expect(await meOf(asTeacher.cookie)).toEqual({
+      user: expect.objectContaining({ id: admin.id, role: "teacher" }),
+      viewAs: { as: "teacher", realName: "院辦" },
+    });
+    const denied = await t.request("/api/admin/users", { headers: { cookie: asTeacher.cookie } });
+    expect(denied.status).toBe(403);
+
+    const back = await switchTo(null, asTeacher.cookie);
+    expect(back.res.headers.getSetCookie().join()).toMatch(/view_as=;/);
+    const allowed = await t.request("/api/admin/users", { headers: { cookie: admin.cookie } });
+    expect(allowed.status).toBe(200);
+    expect((await meOf(admin.cookie)).viewAs).toBeNull();
+  });
+
+  it("訪客模式等同沒登入，但仍可以切回管理員", async () => {
+    const admin = await t.createUser({ role: "admin" });
+    const guest = await switchTo("guest", admin.cookie);
+    expect(await meOf(guest.cookie)).toMatchObject({ user: null, viewAs: { as: "guest" } });
+    const occ = await t.request("/api/occupancy?from=2026-01-05&to=2026-01-12", {
+      headers: { cookie: guest.cookie },
+    });
+    expect(occ.status).toBe(401);
+    const back = await switchTo(null, guest.cookie);
+    expect(back.res.status).toBe(200);
+  });
+
+  it("非管理員不能切換，帶著 view_as cookie 也不會改變身分", async () => {
+    const teacher = await t.createUser({ role: "teacher" });
+    const res = await t.request("/api/auth/view-as", {
+      method: "PUT",
+      as: teacher,
+      json: { as: "user" },
+    });
+    expect(res.status).toBe(403);
+    const me = await meOf(`${teacher.cookie}; view_as=guest`);
+    expect(me).toMatchObject({ user: { role: "teacher" }, viewAs: null });
+  });
+});
+
 describe("CSRF", () => {
   it("跨站的非 GET 請求被拒絕", async () => {
     const u = await t.createUser();

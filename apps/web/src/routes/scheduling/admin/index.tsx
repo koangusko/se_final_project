@@ -13,6 +13,7 @@ import {
 } from "../../../components/ui/index.ts";
 import { requireRole } from "../../../lib/auth.ts";
 import { CourseFormDialog } from "../../../modules/scheduling/CourseFormDialog.tsx";
+import { useCourseSearch, WeeklyText } from "../../../modules/scheduling/CourseSearch.tsx";
 import {
   coursesQuery,
   parseCalendarSearch,
@@ -35,6 +36,7 @@ function SchedulingAdminPage() {
   const courses = useQuery(coursesQuery());
   const teachers = useQuery(teachersQuery);
   const [creating, setCreating] = useState(false);
+  const courseSearch = useCourseSearch(courses.data);
   return (
     <div className="space-y-6">
       <ScheduleCalendar
@@ -60,9 +62,22 @@ function SchedulingAdminPage() {
           <ErrorBlock error={teachers.error} onRetry={() => void teachers.refetch()} />
         )}
         {courses.data?.length === 0 && <EmptyState title="目前沒有課程" />}
-        {courses.data && courses.data.length > 0 && teachers.data && (
+        {courses.data && courses.data.length > 0 && (
+          <div className="mb-3 space-y-1">
+            {courseSearch.input}
+            {courseSearch.searching && (
+              <p className="text-sm text-ink-muted">
+                找到 {courseSearch.filtered?.length ?? 0} 門課
+              </p>
+            )}
+          </div>
+        )}
+        {courseSearch.searching && courseSearch.filtered?.length === 0 && (
+          <EmptyState title="沒有符合的課程" />
+        )}
+        {courseSearch.filtered && courseSearch.filtered.length > 0 && teachers.data && (
           <DataTable
-            rows={courses.data}
+            rows={courseSearch.filtered}
             rowKey={(course) => course.id}
             columns={[
               {
@@ -82,6 +97,11 @@ function SchedulingAdminPage() {
               {
                 header: "教師",
                 cell: (course) => <TeacherPicker course={course} teachers={teachers.data} />,
+              },
+              {
+                header: "每週上課",
+                mobile: "meta",
+                cell: (course) => <WeeklyText course={course} />,
               },
               { header: "時段數", cell: (course) => course.sessionCount },
             ]}

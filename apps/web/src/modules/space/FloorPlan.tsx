@@ -1,4 +1,4 @@
-/** 公開的樓層平面圖（S4）：教室畫成矩形、依類型上色，點擊到詳細頁 */
+/** 公開的樓層平面圖（S4）：教室畫成矩形、依類型上色；點擊交給 onSelect，沒有 onSelect 時到詳細頁 */
 import { useNavigate } from "@tanstack/react-router";
 import {
   ROOM_TYPE_LABELS,
@@ -54,11 +54,15 @@ export function FloorPlan({
   rooms,
   highlightId,
   onHighlight,
+  selectedId,
+  onSelect,
 }: {
   floor: FloorDto;
   rooms: RoomDto[];
   highlightId?: string | null;
   onHighlight?: (id: string | null) => void;
+  selectedId?: string | null;
+  onSelect?: (id: string) => void;
 }) {
   const navigate = useNavigate();
   const { width, height, imageUrl } = planSize(floor);
@@ -81,14 +85,16 @@ export function FloorPlan({
       <PlanCanvas width={width} height={height} imageUrl={imageUrl}>
         {placed.map((r) => {
           const p = r.placement;
-          const active = r.id === highlightId;
+          const active = r.id === highlightId || r.id === selectedId;
           return (
             // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- 清單裡有同樣的連結可以用鍵盤操作
             <g
               key={r.id}
               className="cursor-pointer"
               onClick={() =>
-                void navigate({ to: "/space/rooms/$roomId", params: { roomId: r.id } })
+                onSelect
+                  ? onSelect(r.id)
+                  : void navigate({ to: "/space/rooms/$roomId", params: { roomId: r.id } })
               }
               onPointerEnter={() => onHighlight?.(r.id)}
               onPointerLeave={() => onHighlight?.(null)}

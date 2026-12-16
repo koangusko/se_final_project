@@ -18,6 +18,7 @@
  *
  * 手機（640px 以下）一樣一次顯示整週，欄位變窄：時間軸整點只寫小時，方塊只寫標題（點開看詳細）。
  * 觸控拖拉要長按 0.25 秒才開始，避免和捲動衝突。
+ * 電腦上放在比 680px 窄的容器裡（例如半邊的面板）時，整個週曆等比例縮小到剛好放滿。
  *
  * 同一時段重疊超過 maxLanes（預設 3）個事件時，那一組收成一個「共 N 項」的方塊，點開是清單，
  * 從清單點項目等同點事件（onEventClick）。收起來的事件不能拖拉。
@@ -33,7 +34,15 @@ import {
   type DragEndEvent,
   type Modifier,
 } from "@dnd-kit/core";
-import { useMemo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import {
   addDays,
   formatTimeRange,
@@ -153,6 +162,7 @@ export function WeekGrid({
   minDate,
 }: WeekGridProps) {
   const isPhone = useMediaQuery(PHONE_QUERY);
+  const { ref: frameRef, zoom } = useFitZoom(isPhone ? 0 : MIN_GRID_WIDTH);
   const periods = scaleKind === "periods";
   const scale = useMemo(
     () =>
@@ -214,8 +224,11 @@ export function WeekGrid({
   return (
     <div className="rounded-card bg-surface p-3 sm:p-5">
       {header && <div className="mb-3 sm:mb-4">{header}</div>}
-      <div className={isPhone ? "" : "overflow-x-auto"}>
-        <div className={isPhone ? "" : "min-w-[680px]"}>
+      <div ref={frameRef} className={isPhone ? "" : "overflow-x-auto"}>
+        <div
+          className={isPhone ? "" : "min-w-[680px]"}
+          style={zoom < 1 ? { zoom, minWidth: MIN_GRID_WIDTH } : undefined}
+        >
           <div
             className={cn("sticky top-0 z-10 grid bg-surface pb-2", colGap)}
             style={{ gridTemplateColumns: columns }}
@@ -227,13 +240,13 @@ export function WeekGrid({
               const closed = minDate !== undefined && date < minDate;
               return (
                 <div key={date} className={cn("text-center leading-tight", closed && "opacity-40")}>
-                  <div className="text-[11px] font-semibold text-ink-muted">
+                  <div className="text-[13px] font-semibold text-ink-muted">
                     {isPhone ? "" : "週"}
                     {weekdayLabel(i + 1)}
                   </div>
                   <div
                     className={cn(
-                      "mx-auto mt-1 grid size-7 place-items-center rounded-lg text-[15px] font-bold tabular",
+                      "mx-auto mt-1 grid size-8 place-items-center rounded-lg text-[17px] font-bold tabular",
                       isToday ? "bg-highlight text-highlight-ink" : "text-ink",
                     )}
                   >
@@ -260,13 +273,13 @@ export function WeekGrid({
                       <span
                         className={cn(
                           "font-bold",
-                          r.minor ? "text-[10px] text-ink-faint" : "text-[13px] text-ink",
+                          r.minor ? "text-[11px] text-ink-faint" : "text-[15px] text-ink",
                         )}
                       >
                         {r.minor && isPhone ? "" : r.label}
                       </span>
                       {!isPhone && !r.minor && (
-                        <span className="mt-0.5 text-[10px] text-ink-faint tabular">{r.sub}</span>
+                        <span className="mt-1 text-[12px] text-ink-faint tabular">{r.sub}</span>
                       )}
                     </div>
                   ) : (
@@ -274,7 +287,7 @@ export function WeekGrid({
                       key={r.key}
                       className={cn(
                         "absolute text-ink-faint tabular",
-                        isPhone ? "right-0.5 text-[10px] tracking-tighter" : "right-2 text-[11px]",
+                        isPhone ? "right-0.5 text-[11px] tracking-tighter" : "right-2 text-[12px]",
                         r.top === 0 ? "translate-y-0" : "-translate-y-1/2",
                       )}
                       style={{ top: r.top }}
@@ -543,6 +556,7 @@ function EventBlock({
     disabled: !draggable,
   });
   const box = blockBox(scale, placed.startMinute, placed.endMinute);
+  const fit = fitLines(box.height, compact, event.subtitle !== undefined);
   const style: CSSProperties = {
     ...box,
     left: `calc(${(lane / lanes) * 100}% + ${lane === 0 ? 0 : 1}px)`,
@@ -562,8 +576,8 @@ function EventBlock({
       }}
       title={`${event.title} ${formatTimeRange(event.start, event.end)}`}
       className={cn(
-        "absolute flex flex-col items-start justify-start overflow-hidden rounded-lg text-left leading-tight [&>*]:shrink-0",
-        compact ? "px-1 py-1 text-[10px]" : "px-2.5 py-2 text-xs",
+        "absolute flex flex-col items-center justify-center overflow-hidden rounded-lg text-center leading-snug [&>*]:max-w-full [&>*]:shrink-0",
+        compact ? "px-1 py-1 text-[11px]" : "px-2.5 py-2 text-[13px]",
         toneClass[event.tone ?? "booking"],
         draggable && "cursor-grab touch-manipulation select-none active:cursor-grabbing",
         isDragging && "z-20 opacity-80 shadow-lg",
@@ -571,26 +585,68 @@ function EventBlock({
       )}
     >
       {compact ? (
-        <span className="line-clamp-3 font-bold break-all">{event.title}</span>
+        <span className="line-clamp-1 font-bold" style={{ WebkitLineClamp: fit.titleLines }}>
+          {event.title}
+        </span>
       ) : (
         <>
-          <span className="line-clamp-2 font-bold">{event.title}</span>
-          {/* 放不下一行時在「–」後換行，不要被裁掉 */}
-          <span className="mt-0.5 flex flex-wrap opacity-80 tabular">
-            {isDragging ? (
-              "拖曳中"
-            ) : (
-              <>
-                <span>{taipeiParts(event.start).time}–</span>
-                <span>{taipeiParts(event.end).time}</span>
-              </>
-            )}
+          <span
+            className="line-clamp-1 text-[15px] font-bold"
+            style={{ WebkitLineClamp: fit.titleLines }}
+          >
+            {event.title}
           </span>
-          {event.subtitle && box.height >= 64 && (
+          {fit.showTime && (
+            <span className="mt-1 truncate opacity-80 tabular">
+              {isDragging
+                ? "拖曳中"
+                : `${taipeiParts(event.start).time}–${taipeiParts(event.end).time}`}
+            </span>
+          )}
+          {event.subtitle && fit.showSubtitle && (
             <span className="block truncate opacity-70">{event.subtitle}</span>
           )}
         </>
       )}
     </button>
   );
+}
+
+/**
+ * 依方塊高度決定放幾行：標題一定從第一個字開始，放不下的在行尾以「…」收掉，
+ * 不會有半行字被方塊邊緣切掉。行高對應 EventBlock 的字級（leading-snug = 1.375）。
+ */
+function fitLines(height: number, compact: boolean, hasSubtitle: boolean) {
+  if (compact) {
+    const lines = Math.floor((height - 8) / (11 * 1.375));
+    return { titleLines: Math.min(3, Math.max(1, lines)), showTime: false, showSubtitle: false };
+  }
+  const title = 15 * 1.375;
+  const time = 13 * 1.375 + 4;
+  const subtitle = 13 * 1.375;
+  let room = height - 16;
+  const showTime = room >= title + time;
+  if (showTime) room -= time;
+  const showSubtitle = hasSubtitle && room >= title + subtitle;
+  if (showSubtitle) room -= subtitle;
+  return { titleLines: Math.min(3, Math.max(1, Math.floor(room / title))), showTime, showSubtitle };
+}
+
+const MIN_GRID_WIDTH = 680;
+
+/** 容器比 minWidth 窄時回傳縮放比例（用 CSS zoom，版面與點擊位置都跟著縮）；minWidth 為 0 時不縮放 */
+function useFitZoom(minWidth: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || minWidth === 0) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [minWidth]);
+  const zoom = minWidth > 0 && width !== null && width < minWidth ? width / minWidth : 1;
+  return { ref, zoom };
 }

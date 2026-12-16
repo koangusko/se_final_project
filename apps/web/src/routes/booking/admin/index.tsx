@@ -113,7 +113,18 @@ function AdminBookingsPage() {
               cell: (b) => <BookingStatusBadge status={b.status} />,
             },
             { header: "借用人", cell: (b) => b.user.name },
-            { header: "用途", cell: (b) => b.purpose, className: "max-w-48 truncate" },
+            {
+              header: "借用事由",
+              cell: (b) => (
+                <>
+                  <span className="line-clamp-2 font-semibold break-words">{b.purpose}</span>
+                  {b.status === "rejected" && b.reviewNote && (
+                    <span className="mt-1 block text-danger">退件原因：{b.reviewNote}</span>
+                  )}
+                </>
+              ),
+              className: "max-w-64",
+            },
             { header: "物品", cell: (b) => itemsText(b), className: "max-w-40" },
           ]}
           actions={(b) => (
@@ -264,11 +275,15 @@ function ReviewDialog({
       }
     >
       <div className="space-y-4">
+        <div className="rounded-control bg-surface-muted px-3.5 py-3">
+          <p className="text-xs font-semibold text-ink-muted">借用事由</p>
+          <p className="mt-1 text-lg leading-snug font-extrabold break-words whitespace-pre-line">
+            {b.purpose}
+          </p>
+        </div>
         <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
           <dt className="text-ink-muted">借用人</dt>
           <dd>{b.user.name}</dd>
-          <dt className="text-ink-muted">用途</dt>
-          <dd className="break-words">{b.purpose}</dd>
           <dt className="text-ink-muted">人數</dt>
           <dd>{b.attendeeCount ?? "—"}</dd>
           <dt className="text-ink-muted">物品</dt>
@@ -300,7 +315,7 @@ function ReviewDialog({
           </div>
         )}
         <InlineError error={failure} />
-        <Field label="審核意見" hint="退件時必填，借用人會看到" error={error}>
+        <Field label="審核意見" hint="退件時必填，會當成退件原因顯示給借用人" error={error}>
           {(p) => (
             <Textarea
               {...p}

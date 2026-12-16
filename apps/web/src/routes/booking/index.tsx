@@ -94,7 +94,18 @@ function MyBookingsPage() {
               mobile: "badge",
               cell: (b) => <BookingStatusBadge status={b.status} />,
             },
-            { header: "用途", cell: (b) => b.purpose, className: "max-w-60 truncate" },
+            {
+              header: "借用事由",
+              cell: (b) => (
+                <>
+                  <span className="line-clamp-2 font-semibold break-words">{b.purpose}</span>
+                  {b.status === "rejected" && b.reviewNote && (
+                    <span className="mt-1 block text-danger">退件原因：{b.reviewNote}</span>
+                  )}
+                </>
+              ),
+              className: "max-w-72",
+            },
             { header: "物品", cell: (b) => itemsText(b) },
           ]}
         />

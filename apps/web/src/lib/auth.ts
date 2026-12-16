@@ -3,19 +3,31 @@
  *
  * 元件裡：const me = useMe();  // MeDto | null
  * 路由裡：beforeLoad: requireApproved  或  beforeLoad: requireRole(["admin"])
+ *
+ * 管理員切換檢視身分時，useMe() 回傳的是切換後的身分（訪客模式是 null），useViewAs() 回傳切換狀態。
  */
-import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { redirect, type ParsedLocation } from "@tanstack/react-router";
-import type { MeDto } from "@class/shared/core";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { redirect, useNavigate, type ParsedLocation } from "@tanstack/react-router";
+import type { MeDto, ViewAsDto, ViewAsRole } from "@class/shared/core";
 import type { Role } from "@class/shared/permissions";
 import { api, unwrap } from "./api.ts";
 import type { RouterContext } from "./router-context.ts";
 
-export const meQuery = queryOptions({
+export interface SessionState {
+  user: MeDto | null;
+  viewAs: ViewAsDto | null;
+}
+
+export const sessionQuery = queryOptions({
   queryKey: ["auth", "me"],
-  queryFn: async (): Promise<MeDto | null> => (await unwrap(api.auth.me.$get())).user,
+  queryFn: async (): Promise<SessionState> => unwrap(api.auth.me.$get()),
   staleTime: 60_000,
 });
+
+/** 路由 beforeLoad 裡取得目前身分 */
+export async function loadMe(context: RouterContext): Promise<MeDto | null> {
+  return (await context.queryClient.ensureQueryData(sessionQuery)).user;
+}
 
 export const authConfigQuery = queryOptions({
   queryKey: ["auth", "config"],
@@ -24,7 +36,25 @@ export const authConfigQuery = queryOptions({
 });
 
 export function useMe(): MeDto | null {
-  return useQuery(meQuery).data ?? null;
+  return useQuery(sessionQuery).data?.user ?? null;
+}
+
+export function useViewAs(): ViewAsDto | null {
+  return useQuery(sessionQuery).data?.viewAs ?? null;
+}
+
+/** 管理員切換檢視身分；null 回到管理員。切換後清掉所有快取資料並回首頁 */
+export function useSwitchViewAs() {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: (as: ViewAsRole | null) => unwrap(api.auth["view-as"].$put({ json: { as } })),
+    onSuccess: async () => {
+      // 先離開目前頁面（可能是新身分看不到的頁面），再讓所有資料以新身分重抓
+      await navigate({ to: "/" });
+      await qc.resetQueries();
+    },
+  });
 }
 
 export function useLogout() {
@@ -48,7 +78,7 @@ interface GuardArgs {
 
 /** 路由 beforeLoad：要登入且審核通過 */
 export async function requireApproved({ context, location }: GuardArgs) {
-  const me = await context.queryClient.ensureQueryData(meQuery);
+  const me = await loadMe(context);
   if (!me) throw redirect({ to: "/login", search: { redirect: location.href } });
   if (me.status !== "approved") throw redirect({ to: "/register" });
   return { me };

@@ -15,11 +15,11 @@ import {
   Select,
 } from "../components/ui/index.ts";
 import { api, ApiError, unwrap } from "../lib/api.ts";
-import { meQuery, useMe } from "../lib/auth.ts";
+import { loadMe, useMe } from "../lib/auth.ts";
 
 export const Route = createFileRoute("/register")({
   beforeLoad: async ({ context }) => {
-    const me = await context.queryClient.ensureQueryData(meQuery);
+    const me = await loadMe(context);
     if (!me) throw redirect({ to: "/login", search: { redirect: "/register" } });
     if (me.status === "approved") throw redirect({ to: "/" });
   },

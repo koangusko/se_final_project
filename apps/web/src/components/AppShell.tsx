@@ -2,8 +2,9 @@ import { Drawer } from "@base-ui/react/drawer";
 import { Menu } from "@base-ui/react/menu";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
+import { VIEW_AS_LABELS, VIEW_AS_ROLES } from "@class/shared/core";
 import { ROLE_LABELS } from "@class/shared/permissions";
-import { useLogout, useMe } from "../lib/auth.ts";
+import { useLogout, useMe, useSwitchViewAs, useViewAs } from "../lib/auth.ts";
 import { cn } from "../lib/cn.ts";
 import { ADMIN_NAV, MAIN_NAV } from "../nav.ts";
 import {
@@ -17,7 +18,7 @@ import {
   IconShield,
   LogoMark,
 } from "./icons.tsx";
-import { buttonClass } from "./ui/index.ts";
+import { Button, buttonClass, InlineError } from "./ui/index.ts";
 
 const NAV_ICON = {
   "/space": IconBuilding,
@@ -58,6 +59,10 @@ function Avatar({
 
 export function AppShell({ children }: { children: ReactNode }) {
   const me = useMe();
+  const viewAs = useViewAs();
+  const switchViewAs = useSwitchViewAs();
+  // 本人是管理員（正在用管理員身分，或正在切換檢視身分）
+  const isRealAdmin = viewAs !== null || (me?.status === "approved" && me.role === "admin");
   const logout = useLogout();
   const navigate = useNavigate();
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -130,7 +135,32 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <div className="px-2.5 py-2 text-xs text-ink-muted">
                         {ROLE_LABELS[me.role]}
                         {me.status !== "approved" && "（尚未審核通過）"}
+                        {viewAs && "（切換檢視中）"}
                       </div>
+                      {isRealAdmin && (
+                        <Menu.Group className="border-y border-line py-1">
+                          <Menu.GroupLabel className="px-2.5 py-1.5 text-xs text-ink-muted">
+                            切換檢視身分
+                          </Menu.GroupLabel>
+                          {viewAs && (
+                            <Menu.Item
+                              className={menuItem}
+                              onClick={() => switchViewAs.mutate(null)}
+                            >
+                              回到管理員
+                            </Menu.Item>
+                          )}
+                          {VIEW_AS_ROLES.filter((r) => r !== viewAs?.as).map((r) => (
+                            <Menu.Item
+                              key={r}
+                              className={menuItem}
+                              onClick={() => switchViewAs.mutate(r)}
+                            >
+                              以{VIEW_AS_LABELS[r]}身分檢視
+                            </Menu.Item>
+                          ))}
+                        </Menu.Group>
+                      )}
                       {me.status !== "approved" && (
                         <Menu.Item className={menuItem} onClick={() => go("/register")}>
                           註冊資料
@@ -176,6 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <p className="text-xs text-ink-muted">
                           {ROLE_LABELS[me.role]}
                           {me.status !== "approved" && "（尚未審核通過）"}
+                          {viewAs && "（切換檢視中）"}
                         </p>
                       </div>
                     </div>
@@ -228,6 +259,36 @@ export function AppShell({ children }: { children: ReactNode }) {
                       </div>
                     </>
                   )}
+                  {isRealAdmin && (
+                    <>
+                      <p className="mt-5 mb-1 px-1 text-xs font-semibold text-ink-muted">
+                        切換檢視身分
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([null, ...VIEW_AS_ROLES] as const).map((r) => {
+                          const active = (viewAs?.as ?? null) === r;
+                          return (
+                            <button
+                              key={r ?? "admin"}
+                              type="button"
+                              aria-pressed={active}
+                              disabled={switchViewAs.isPending}
+                              onClick={() => {
+                                setSheetOpen(false);
+                                if (!active) switchViewAs.mutate(r);
+                              }}
+                              className={cn(
+                                "min-h-11 rounded-xl px-3 text-sm font-bold",
+                                active ? "bg-accent text-accent-ink" : "bg-surface-muted",
+                              )}
+                            >
+                              {r ? VIEW_AS_LABELS[r] : "管理員"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                   <div className="mt-4 border-t border-line pt-3">
                     {me ? (
                       <>
@@ -267,6 +328,27 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Drawer.Portal>
           </Drawer.Root>
         </div>
+        {(viewAs || switchViewAs.error) && (
+          <div className="mx-auto mt-2 max-w-6xl space-y-2 rounded-card bg-highlight-soft px-3 py-2 sm:px-4">
+            {viewAs && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <p className="min-w-0 flex-1 text-sm">
+                  <span className="font-bold">正在以{VIEW_AS_LABELS[viewAs.as]}身分檢視</span>
+                  <span className="text-ink-muted">（{viewAs.realName}，只影響這個瀏覽器）</span>
+                </p>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  loading={switchViewAs.isPending}
+                  onClick={() => switchViewAs.mutate(null)}
+                >
+                  回到管理員
+                </Button>
+              </div>
+            )}
+            <InlineError error={switchViewAs.error} />
+          </div>
+        )}
       </header>
       <main className="mx-auto max-w-[calc(72rem+1.5rem)] px-3 pb-10 sm:pb-12">{children}</main>
     </div>

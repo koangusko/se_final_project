@@ -178,7 +178,7 @@ export function ScheduleOverview({
                 {ticks.slice(1, -1).map((m) => (
                   <span
                     key={m}
-                    className="absolute top-1.5 -translate-x-1/2 text-[10px] text-ink-faint tabular sm:text-[11px]"
+                    className="absolute top-1.5 -translate-x-1/2 text-[11px] text-ink-faint tabular sm:text-[12px]"
                     style={{ left: pct(m) }}
                   >
                     <span className="hidden sm:inline">{minutesToTime(m)}</span>
@@ -211,7 +211,7 @@ export function ScheduleOverview({
                         onClick={() => onPickSession(bar.session.id)}
                         title={`${bar.session.courseName} ${minutesToTime(bar.start)}–${minutesToTime(bar.end)}`}
                         className={cn(
-                          "absolute overflow-hidden rounded-md px-1 text-left text-[10px] leading-tight sm:px-1.5 sm:text-[11px]",
+                          "absolute overflow-hidden rounded-md px-1 text-left text-[11px] leading-tight sm:px-1.5 sm:text-[13px]",
                           bar.overlaps &&
                             "bg-surface text-event-conflict ring-[1.5px] ring-event-conflict ring-inset",
                         )}

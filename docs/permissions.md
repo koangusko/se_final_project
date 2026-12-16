@@ -26,3 +26,11 @@
 
 - `canEditCourse(actor, course)`：管理員全部可以；教師只能改 `teacher_id` 是自己的課。
 - `canCancelBooking(actor, booking)`：見上表「取消預約」。
+
+## 切換檢視身分
+
+管理員可以從右上角選單（手機在選單面板）切換成教師、一般使用者或訪客，用那個身分看網站，畫面上方會一直顯示「正在以某身分檢視」與「回到管理員」按鈕。
+
+- 只影響目前這個瀏覽器，帳號本身的角色不變；登出或重新登入就回到管理員。
+- 後端在 session middleware 把 `c.var.user` 換成切換後的身分（教師、一般使用者沿用本人的 id；訪客是 `null`），所以所有權限判斷都照切換後的身分。實際帳號在 `c.var.realUser`。
+- API：`PUT /api/auth/view-as`，`{ as: "teacher" | "user" | "guest" | null }`，只有實際角色是管理員的帳號能呼叫。`GET /api/auth/me` 多回傳 `viewAs`。

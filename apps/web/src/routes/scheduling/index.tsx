@@ -13,6 +13,7 @@ import {
 } from "../../components/ui/index.ts";
 import { requireApproved } from "../../lib/auth.ts";
 import { CourseFormDialog } from "../../modules/scheduling/CourseFormDialog.tsx";
+import { useCourseSearch, WeeklyText } from "../../modules/scheduling/CourseSearch.tsx";
 import { coursesQuery, parseCalendarSearch } from "../../modules/scheduling/queries.ts";
 import { ScheduleCalendar } from "../../modules/scheduling/ScheduleCalendar.tsx";
 
@@ -44,6 +45,7 @@ function SchedulingPage() {
 function CourseList({ mine }: { mine: boolean }) {
   const courses = useQuery(coursesQuery(mine));
   const [creating, setCreating] = useState(false);
+  const search = useCourseSearch(courses.data);
   return (
     <Section
       title={mine ? "我的課程" : "全部課程"}
@@ -55,8 +57,17 @@ function CourseList({ mine }: { mine: boolean }) {
       )}
       {courses.data?.length === 0 && <EmptyState title="目前沒有課程" />}
       {courses.data && courses.data.length > 0 && (
+        <div className="mb-3 space-y-1">
+          {search.input}
+          {search.searching && (
+            <p className="text-sm text-ink-muted">找到 {search.filtered?.length ?? 0} 門課</p>
+          )}
+        </div>
+      )}
+      {search.searching && search.filtered?.length === 0 && <EmptyState title="沒有符合的課程" />}
+      {search.filtered && search.filtered.length > 0 && (
         <DataTable
-          rows={courses.data}
+          rows={search.filtered}
           rowKey={(course) => course.id}
           columns={[
             {
@@ -74,6 +85,11 @@ function CourseList({ mine }: { mine: boolean }) {
             },
             { header: "課號", mobile: "subtitle", cell: (course) => course.code ?? "—" },
             { header: "希望的教室", cell: (course) => course.preferredRoom?.code ?? "未指定" },
+            {
+              header: "每週上課",
+              mobile: "meta",
+              cell: (course) => <WeeklyText course={course} />,
+            },
             { header: "時段數", cell: (course) => course.sessionCount },
           ]}
         />

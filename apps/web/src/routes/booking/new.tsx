@@ -404,7 +404,7 @@ function NewBookingPage() {
                   </p>
                 )}
                 {failure?.at === "time" && <InlineError error={failure.error} />}
-                <Field label="用途" required error={errors.purpose}>
+                <Field label="借用事由" required error={errors.purpose}>
                   {(p) => (
                     <Textarea
                       {...p}

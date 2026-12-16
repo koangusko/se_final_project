@@ -28,6 +28,14 @@ export const activeRoomsQuery = queryOptions({
   queryFn: async () => (await unwrap(api.rooms.$get({ query: {} }))).rooms,
 });
 
+/** date 所在（或下一個）學期的行事曆；沒有登錄時是 null */
+export const semesterQuery = (date: string) =>
+  queryOptions({
+    queryKey: [...schedulingKey, "semester", date],
+    queryFn: async () => (await unwrap(api.scheduling.semester.$get({ query: { date } }))).semester,
+    staleTime: Infinity,
+  });
+
 export const teachersQuery = queryOptions({
   queryKey: [...schedulingKey, "teachers"],
   queryFn: async () => (await unwrap(api.scheduling.teachers.$get())).teachers,

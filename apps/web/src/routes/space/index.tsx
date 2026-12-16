@@ -1,4 +1,4 @@
-/** 管院空間查詢（S1、S4）：樓層切換 + 平面圖 + 教室清單與篩選。 */
+/** 管院空間查詢（S1、S4）：樓層平面圖為主，點教室在旁邊顯示資料；下方是教室清單與篩選。 */
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
@@ -17,12 +17,19 @@ import {
 import { floorLabel, floorsQuery, roomsQuery } from "../../modules/space/queries.ts";
 import { FloorPlan } from "../../modules/space/FloorPlan.tsx";
 import { RoomCard } from "../../modules/space/RoomCard.tsx";
+import { RoomPanel } from "../../modules/space/RoomPanel.tsx";
 import { cn } from "../../lib/cn.ts";
 
 const CAPACITY_OPTIONS = [10, 20, 40, 60, 100] as const;
 
 const SearchSchema = z.object({
-  floorId: z.uuid().optional().catch(undefined),
+  /** 省略時顯示預設樓層（管院 1F）；"all" 是全部樓層（不顯示平面圖） */
+  floorId: z
+    .union([z.uuid(), z.literal("all")])
+    .optional()
+    .catch(undefined),
+  /** 在平面圖上點選的教室 */
+  room: z.uuid().optional().catch(undefined),
   type: z.enum(ROOM_TYPES).optional().catch(undefined),
   minCapacity: z.coerce.number().int().positive().optional().catch(undefined),
   q: z.string().max(50).optional().catch(undefined),
@@ -38,12 +45,20 @@ function SpacePage() {
   const navigate = Route.useNavigate();
   const floors = useQuery(floorsQuery);
 
+  const defaultFloor =
+    floors.data?.find((f) => f.building === "管理學院" && f.name === "1F") ?? floors.data?.[0];
+  const floorId = search.floorId === "all" ? undefined : (search.floorId ?? defaultFloor?.id);
   const query: RoomListQuery = {
-    ...(search.floorId ? { floorId: search.floorId } : {}),
+    ...(floorId ? { floorId } : {}),
     ...(search.type ? { type: search.type } : {}),
     ...(search.q?.trim() ? { q: search.q.trim() } : {}),
   };
-  const rooms = useQuery({ ...roomsQuery(query), placeholderData: (prev) => prev });
+  const rooms = useQuery({
+    ...roomsQuery(query),
+    placeholderData: (prev) => prev,
+    // 預設樓層要等樓層清單回來才知道
+    enabled: search.floorId !== undefined || floors.isFetched,
+  });
 
   // 關鍵字輸入先放本地狀態，停止輸入 300ms 後再寫進網址
   const [keyword, setKeyword] = useState(search.q ?? "");
@@ -65,8 +80,10 @@ function SpacePage() {
   const list = (rooms.data ?? []).filter(
     (r) => !search.minCapacity || r.capacity >= search.minCapacity,
   );
-  const hasFilter = Boolean(search.floorId || search.type || search.minCapacity || search.q);
-  const selectedFloor = search.floorId ? floorById.get(search.floorId) : undefined;
+  const hasFilter = Boolean(search.type || search.minCapacity || search.q);
+  const selectedFloor = floorId ? floorById.get(floorId) : undefined;
+  const selectRoom = (room: string | undefined) =>
+    void navigate({ search: (s) => ({ ...s, room }), replace: true, resetScroll: false });
 
   return (
     <div>
@@ -77,14 +94,17 @@ function SpacePage() {
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <fieldset className="m-0 flex w-max min-w-0 gap-1.5 border-0 p-0">
             <legend className="sr-only">樓層</legend>
-            <FloorButton active={!search.floorId} onClick={() => setSearch({ floorId: undefined })}>
+            <FloorButton
+              active={search.floorId === "all"}
+              onClick={() => setSearch({ floorId: "all", room: undefined })}
+            >
               全部樓層
             </FloorButton>
             {floors.data?.map((f) => (
               <FloorButton
                 key={f.id}
-                active={search.floorId === f.id}
-                onClick={() => setSearch({ floorId: f.id })}
+                active={floorId === f.id}
+                onClick={() => setSearch({ floorId: f.id, room: undefined })}
               >
                 {floorLabel(f)}
               </FloorButton>
@@ -169,12 +189,30 @@ function SpacePage() {
       ) : (
         <div className="grid gap-3">
           {selectedFloor && (
-            <FloorPlan
-              floor={selectedFloor}
-              rooms={list}
-              highlightId={highlightId}
-              onHighlight={setHighlightId}
-            />
+            <div
+              className={cn(
+                "grid gap-3",
+                search.room && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-start",
+              )}
+            >
+              <div className={cn(search.room && "lg:sticky lg:top-24")}>
+                <FloorPlan
+                  floor={selectedFloor}
+                  rooms={list}
+                  highlightId={highlightId}
+                  onHighlight={setHighlightId}
+                  selectedId={search.room ?? null}
+                  onSelect={(id) => selectRoom(id === search.room ? undefined : id)}
+                />
+              </div>
+              {search.room && (
+                <RoomPanel
+                  key={search.room}
+                  roomId={search.room}
+                  onClose={() => selectRoom(undefined)}
+                />
+              )}
+            </div>
           )}
           <div>
             <p className="mb-3 px-1 text-sm text-ink-muted">
@@ -188,7 +226,10 @@ function SpacePage() {
                     key={room.id}
                     onPointerEnter={(e) => e.pointerType === "mouse" && setHighlightId(room.id)}
                     onPointerLeave={() => setHighlightId(null)}
-                    className={cn("rounded-card", highlightId === room.id && "ring-2 ring-accent")}
+                    className={cn(
+                      "rounded-card",
+                      (highlightId === room.id || search.room === room.id) && "ring-2 ring-accent",
+                    )}
                   >
                     <RoomCard room={room} floorName={floor ? floorLabel(floor) : null} />
                   </li>

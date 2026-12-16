@@ -16,16 +16,26 @@ import {
   CourseInput,
   CourseListQuery,
   CreateSessionsInput,
+  semesterDates,
   UpdateCourseInput,
   UpdateSessionInput,
 } from "@class/shared/scheduling";
-import { addDays, toInstant, todayInTaipei, weekRange, weekStartOf } from "@class/shared/time";
+import {
+  addDays,
+  DateStrSchema,
+  taipeiParts,
+  toInstant,
+  todayInTaipei,
+  weekRange,
+  weekStartOf,
+} from "@class/shared/time";
 import { forbidden, notFound, validationError } from "../../core/errors.ts";
 import { requireAction, requireApproved } from "../../core/guards.ts";
 import type { AppEnv } from "../../core/http.ts";
 import { validate } from "../../core/validate.ts";
 import { courses, courseSessions } from "../../db/schema/index.ts";
 import { listConflicts } from "./conflicts.ts";
+import { semesterFor } from "./semester.ts";
 import {
   getCourse,
   listCourses,
@@ -107,6 +117,10 @@ export const schedulingRoutes = new Hono<AppEnv>()
     );
     return c.json({ sessions });
   })
+  .get("/semester", validate("query", z.object({ date: DateStrSchema.optional() })), (c) => {
+    const calendar = semesterFor(c.req.valid("query").date ?? todayInTaipei());
+    return c.json({ semester: calendar });
+  })
   .get("/courses", validate("query", CourseListQuery), async (c) => {
     const { mine } = c.req.valid("query");
     const user = requireApproved(c);
@@ -126,14 +140,33 @@ export const schedulingRoutes = new Hono<AppEnv>()
     const input = c.req.valid("json");
     const user = requireApproved(c);
     const teacherId = user.role === "teacher" ? user.id : (input.teacherId ?? null);
+    const { weekly, ...fields } = input;
+    const today = todayInTaipei();
+    const semester = weekly.length > 0 ? semesterFor(today) : null;
+    if (weekly.length > 0 && !semester) {
+      const message = "還沒有登錄這學期的行事曆，請改到課程頁新增時段";
+      throw validationError(message, { weekly: message });
+    }
     const course = await c.var.db.transaction(async (tx) => {
       await validateTeacher(tx, teacherId);
       await validateRoom(tx, input.preferredRoomId, "preferredRoomId");
+      await Promise.all(weekly.map((slot) => validateRoom(tx, slot.roomId, "roomId")));
       const [created] = await tx
         .insert(courses)
-        .values({ ...input, teacherId, createdBy: user.id })
+        .values({ ...fields, teacherId, createdBy: user.id })
         .returning({ id: courses.id });
       if (!created) throw new Error("課程新增失敗");
+      const rows = weekly.flatMap((slot) =>
+        semester
+          ? semesterDates(semester, slot.weekday, today).map((date) => ({
+              courseId: created.id,
+              roomId: slot.roomId === undefined ? input.preferredRoomId : slot.roomId,
+              startsAt: toInstant(date, slot.startTime),
+              endsAt: toInstant(date, slot.endTime),
+            }))
+          : [],
+      );
+      if (rows.length > 0) await tx.insert(courseSessions).values(rows);
       return getCourse(tx, created.id);
     });
     return c.json({ course }, 201);
@@ -176,8 +209,10 @@ export const schedulingRoutes = new Hono<AppEnv>()
       const course = await requireEditableCourse(tx, id, user);
       const roomId = input.roomId === undefined ? course.preferredRoomId : input.roomId;
       await validateRoom(tx, roomId, "roomId");
-      const rows = Array.from({ length: input.repeatWeeks }, (_, week) => {
-        const date = addDays(input.date, week * 7);
+      const dates = input.wholeSemester
+        ? sessionDatesForSemester(input.date)
+        : Array.from({ length: input.repeatWeeks }, (_, week) => addDays(input.date, week * 7));
+      const rows = dates.map((date) => {
         return {
           courseId: id,
           roomId,
@@ -237,3 +272,16 @@ export const schedulingRoutes = new Hono<AppEnv>()
     });
     return c.json({ ok: true });
   });
+
+/** 整學期：date 起每週同一天到學期結束，跳過停課日 */
+function sessionDatesForSemester(date: string): string[] {
+  const calendar = semesterFor(date);
+  const dates = calendar
+    ? semesterDates(calendar, taipeiParts(toInstant(date, "12:00")).weekday, date)
+    : [];
+  if (dates.length === 0) {
+    const message = calendar ? "這天到學期結束沒有上課日" : "這個日期之後沒有登錄的學期";
+    throw validationError(message, { date: message });
+  }
+  return dates;
+}

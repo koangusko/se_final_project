@@ -89,7 +89,7 @@ export const CreateBookingInput = z
     date: DateStrSchema,
     startTime: TimeStrSchema,
     endTime: TimeStrSchema,
-    purpose: z.string().trim().min(1, "請填用途").max(200),
+    purpose: z.string().trim().min(1, "請填借用事由").max(200),
     attendeeCount: z.int().min(1).max(1000).optional(),
     items: z
       .array(z.object({ itemId: z.uuid(), quantity: z.int().min(1).max(99) }))
