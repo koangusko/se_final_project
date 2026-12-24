@@ -36,6 +36,7 @@
 ```bash
 pnpm install          # 第一次，以及每次拉了新的 main 之後
 pnpm db:seed          # 教室主檔 69 間與可借物品（可重複執行）
+pnpm db:media         # 平面圖與教室照片（要在 db:seed 之後，可重複執行）
 pnpm db:courses       # 匯入 115-1 真實課表（選用）
 pnpm db:demo          # 示範教師、課程、預約（選用）
 pnpm db:reset         # 刪掉本機資料庫從頭來過，之後再 pnpm db:seed

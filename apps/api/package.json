@@ -14,6 +14,7 @@
     "db:seed": "node --env-file-if-exists=../../.env src/cli/seed.ts",
     "grant-admin": "node --env-file-if-exists=../../.env src/cli/grant-admin.ts",
     "import-courses": "node --env-file-if-exists=../../.env src/cli/import-courses.ts",
+    "import-media": "node --env-file-if-exists=../../.env src/cli/import-media.ts",
     "db:seed:demo": "node --env-file-if-exists=../../.env src/cli/seed.ts --demo"
   },
   "dependencies": {
